@@ -1,9 +1,14 @@
 /// <reference lib="webworker" />
 // Speech-to-text in a Web Worker using Whisper (transformers.js).
 // The model downloads once from the Hugging Face CDN and is cached by the browser.
-import { pipeline, env, Tensor, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers';
+import type { AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers';
 
-env.allowLocalModels = false;
+// Loaded from the CDN at runtime (pinned version) instead of being bundled:
+// keeps the deploy small and the speech engine out of the app bundle.
+const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/+esm';
+type TF = typeof import('@huggingface/transformers');
+let tf: Promise<TF> | null = null;
+const lib = () => (tf ??= import(/* @vite-ignore */ TRANSFORMERS).then((m: TF) => ((m.env.allowLocalModels = false), m)));
 
 const MODEL = 'onnx-community/whisper-base';
 
@@ -12,7 +17,7 @@ let asr: Promise<AutomaticSpeechRecognitionPipeline> | null = null;
 function load(onProgress: (pct: number) => void) {
   if (!asr) {
     const files: Record<string, { loaded: number; total: number }> = {};
-    asr = pipeline('automatic-speech-recognition', MODEL, {
+    asr = lib().then(({ pipeline }) => pipeline('automatic-speech-recognition', MODEL, {
       dtype: 'q8',
       device: 'wasm',
       progress_callback: (p: { status: string; file?: string; loaded?: number; total?: number }) => {
@@ -22,7 +27,7 @@ function load(onProgress: (pct: number) => void) {
           onProgress(all.reduce((a, f) => a + f.loaded, 0) / Math.max(1, all.reduce((a, f) => a + f.total, 0)));
         }
       },
-    }) as Promise<AutomaticSpeechRecognitionPipeline>;
+    })) as Promise<AutomaticSpeechRecognitionPipeline>;
     asr.catch(() => (asr = null));
   }
   return asr;
@@ -77,6 +82,7 @@ async function detectLanguage(t: AutomaticSpeechRecognitionPipeline, audio: Floa
     const p = t as any;
     const { input_features } = await p.processor(audio.subarray(0, 16000 * 30));
     const gc = p.model.generation_config;
+    const { Tensor } = await lib();
     const ids = new Tensor('int64', BigInt64Array.from([BigInt(gc.decoder_start_token_id)]), [1, 1]);
     const out = await p.model({ input_features, decoder_input_ids: ids });
     const logits = out.logits.data as Float32Array;
