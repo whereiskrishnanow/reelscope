@@ -111,8 +111,9 @@ function lineLang(text: string, detected: string | null): string {
 }
 
 /** Turn Whisper chunks (+ optional English translation pass) into our transcript shape. */
-export function toTranscript(chunks: SttChunk[], translated: SttChunk[] | null, forcedLang: string | null, detected: string | null = null): Transcript | null {
-  if (!chunks.length) return null;
+export function toTranscript(chunksIn: SttChunk[], translated: SttChunk[] | null, forcedLang: string | null, detected: string | null = null): Transcript | null {
+  if (!chunksIn.length) return null;
+  const chunks = splitSentences(chunksIn);
   const segments: Segment[] = chunks.map((c) => ({
     start: +c.start.toFixed(2),
     end: +Math.max(c.end, c.start + 0.3).toFixed(2),
@@ -151,4 +152,24 @@ export function toTranscript(chunks: SttChunk[], translated: SttChunk[] | null, 
     translationLanguages: hasEnglishTrack ? ['en'] : [],
     segments,
   };
+}
+
+/** Whisper chunks can hold several sentences; split them and share the time by length. */
+function splitSentences(chunks: SttChunk[]): SttChunk[] {
+  const out: SttChunk[] = [];
+  for (const c of chunks) {
+    const parts = c.text.match(/[^.!?।]+[.!?।]+["”’)]*|[^.!?।]+$/g)?.map((x) => x.trim()).filter(Boolean) ?? [c.text];
+    if (parts.length < 2) {
+      out.push(c);
+      continue;
+    }
+    const total = parts.reduce((a, x) => a + x.length, 0);
+    let t = c.start;
+    for (const x of parts) {
+      const d = ((c.end - c.start) * x.length) / total;
+      out.push({ start: t, end: t + d, text: x });
+      t += d;
+    }
+  }
+  return out;
 }
