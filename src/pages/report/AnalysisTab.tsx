@@ -3,7 +3,9 @@ import { FileText, Plus } from 'lucide-react';
 import type { ActualMetrics, AnalysisResult, Report, SectionKey } from '../../lib/types';
 import { SECTION_META, SECTION_ORDER, langLabel } from '../../lib/options';
 import { store } from '../../lib/store';
-import { fmtNum } from '../../lib/format';
+import { fmtDate, fmtNum } from '../../lib/format';
+import { refreshInstagramStats } from '../../lib/jobs';
+import { RefreshCw } from 'lucide-react';
 import { Accordion, ScorePill, StatusIcon, TimeChip } from '../../components/ui';
 import { LoudnessChart, RetentionChart, ShotStrip } from '../../components/charts';
 import { usePlayer } from './player';
@@ -155,7 +157,8 @@ function Section({ k, r, res, open, onToggle, onTranscript }: { k: SectionKey; r
   );
 }
 
-const FIELDS: { key: keyof ActualMetrics; label: string }[] = [
+type NumKey = 'views' | 'likes' | 'comments' | 'shares' | 'saves' | 'follows' | 'avgWatchSec';
+const FIELDS: { key: NumKey; label: string }[] = [
   { key: 'views', label: 'Views' },
   { key: 'likes', label: 'Likes' },
   { key: 'comments', label: 'Comments' },
@@ -167,7 +170,10 @@ const FIELDS: { key: keyof ActualMetrics; label: string }[] = [
 
 function ActualMetricsForm({ r, res }: { r: Report; res: AnalysisResult }) {
   const a = r.actual ?? {};
-  const [editing, setEditing] = useState(!r.actual);
+  const fromIg = a.source === 'instagram';
+  const [editing, setEditing] = useState(!r.actual && r.source.kind !== 'instagram');
+  const [refreshing, setRefreshing] = useState(false);
+  const [igError, setIgError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(FIELDS.map((f) => [f.key, a[f.key] != null ? String(a[f.key]) : ''])));
   const base = useId();
   const views = a.views ?? 0;
@@ -176,25 +182,50 @@ function ActualMetricsForm({ r, res }: { r: Report; res: AnalysisResult }) {
   const actualView = a.avgWatchSec != null ? Math.min(100, (a.avgWatchSec / D) * 100) : null;
 
   const save = () => {
-    const next: ActualMetrics = {};
+    const next: ActualMetrics = { source: 'manual' };
     for (const f of FIELDS) {
       const v = parseFloat(draft[f.key].replace(/,/g, ''));
       if (!isNaN(v) && v >= 0) next[f.key] = v;
     }
-    store.updateReport(r.id, { actual: Object.keys(next).length ? next : undefined });
+    store.updateReport(r.id, { actual: Object.keys(next).length > 1 ? next : undefined });
     setEditing(false);
   };
 
   return (
     <div className="card" style={{ padding: 14, marginBottom: 12, boxShadow: 'none', background: 'var(--surface-2)' }}>
       <div className="row" style={{ marginBottom: 8 }}>
-        <h4 style={{ flex: 1, fontWeight: 600, fontSize: '0.9375rem' }}>Actual performance</h4>
-        {!editing && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
-            Edit
+        <h4 style={{ flex: 1, fontWeight: 600, fontSize: '0.9375rem' }}>
+          {fromIg ? 'Real stats from Instagram' : 'Actual performance'}
+          {fromIg && a.fetchedAt && <span className="xsmall subtle" style={{ display: 'block', fontWeight: 400 }}>Updated {fmtDate(a.fetchedAt)} · Instagram can lag up to 48h</span>}
+        </h4>
+        {r.source.kind === 'instagram' ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={refreshing}
+            onClick={async () => {
+              setRefreshing(true);
+              setIgError(null);
+              try {
+                await refreshInstagramStats(r.id);
+              } catch (e) {
+                setIgError((e as Error).message);
+              } finally {
+                setRefreshing(false);
+              }
+            }}
+          >
+            <RefreshCw size={14} aria-hidden="true" className={refreshing ? 'spin' : undefined} /> {a.source === 'instagram' ? 'Refresh' : 'Get stats'}
           </button>
+        ) : (
+          !editing && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          )
         )}
       </div>
+      {igError && <p className="error-text" role="alert" style={{ marginBottom: 8 }}>{igError}</p>}
       {editing ? (
         <form
           onSubmit={(e) => {
@@ -223,6 +254,8 @@ function ActualMetricsForm({ r, res }: { r: Report; res: AnalysisResult }) {
       ) : (
         <div className="metric-grid" style={{ margin: 0 }}>
           {a.views != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Views</div><div className="v">{fmtNum(a.views)}</div></div>}
+          {a.reach != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Accounts reached</div><div className="v">{fmtNum(a.reach)}</div></div>}
+          {a.skipRate != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Skip rate</div><div className="v">{a.skipRate.toFixed(0)}%</div></div>}
           {eng != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Engagement rate</div><div className="v">{(eng * 100).toFixed(1)}%</div></div>}
           {views > 0 && a.saves != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Save rate</div><div className="v">{((a.saves / views) * 100).toFixed(2)}%</div></div>}
           {views > 0 && a.shares != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Share rate</div><div className="v">{((a.shares / views) * 100).toFixed(2)}%</div></div>}

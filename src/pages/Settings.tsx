@@ -8,6 +8,8 @@ import { OptionsForm } from '../components/OptionsForm';
 import { download } from '../lib/subtitles';
 import { useCloud, initCloud } from '../lib/cloud';
 import { Cloud, CloudOff, Loader2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { connectInstagram, disconnectInstagram, refreshInstagram, useInstagram } from '../lib/instagram';
 
 export default function SettingsPage() {
   const prefs = usePrefs();
@@ -57,6 +59,11 @@ export default function SettingsPage() {
               Save defaults
             </button>
           </div>
+        </section>
+
+        <section className="card card-pad" aria-labelledby="ig-h">
+          <h2 id="ig-h" style={{ marginBottom: 8 }}>Instagram</h2>
+          <InstagramSettings />
         </section>
 
         <section className="card card-pad" aria-labelledby="sync-h">
@@ -131,4 +138,47 @@ function CloudStatus() {
       <p className="muted small">Reports are backed up to the cloud. Videos stay on this device.</p>
     </div>
   );
+}
+
+function InstagramSettings() {
+  const ig = useInstagram();
+  if (ig.status === 'connected')
+    return (
+      <div className="stack gap-12">
+        <p className="muted small">
+          Connected as <strong>@{ig.username}</strong>. ReelScope reads your Reels and their insights; the access token stays on the server.
+        </p>
+        <div className="row-wrap">
+          <Link to="/instagram" className="btn btn-secondary btn-sm">Open your Reels</Link>
+          <button className="btn btn-ghost btn-danger btn-sm" onClick={() => void disconnectInstagram()}>
+            Disconnect
+          </button>
+        </div>
+      </div>
+    );
+  if (ig.status === 'disconnected')
+    return (
+      <div className="stack gap-12">
+        <p className="muted small">Connect a Business or Creator account to analyze your Reels straight from Instagram, with real views, saves and watch time.</p>
+        <button className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }} onClick={connectInstagram}>
+          Connect Instagram
+        </button>
+      </div>
+    );
+  if (ig.status === 'checking' || ig.status === 'connecting')
+    return (
+      <p className="row muted small">
+        <Loader2 size={16} className="spin" aria-hidden="true" /> Checking…
+      </p>
+    );
+  if (ig.status === 'error')
+    return (
+      <div className="stack gap-8">
+        <p className="error-text">{ig.message}</p>
+        <button className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void refreshInstagram(true)}>
+          Try again
+        </button>
+      </div>
+    );
+  return <p className="muted small">{ig.status === 'not-configured' ? ig.message : 'Needs the cloud service (Supabase), which isn’t configured in this build.'}</p>;
 }

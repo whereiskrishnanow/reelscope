@@ -700,3 +700,28 @@ table.sr-only { display: block; }
 .details summary::-webkit-details-marker { display: none; }
 .details summary::before { content: '›'; display: inline-block; width: 16px; transition: transform var(--dur); }
 .details[open] summary::before { transform: rotate(90deg); }
+
+/* ---------------- Instagram picker ---------------- */
+.ig-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+@media (max-width: 400px) { .ig-grid { grid-template-columns: 1fr 1fr; gap: 10px; } }
+.ig-card {
+  width: 100%; height: 100%; display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text);
+  box-shadow: var(--shadow-1); transition: border-color var(--dur), transform var(--dur);
+}
+button.ig-card:hover { border-color: var(--border-strong); }
+.ig-thumb { position: relative; aspect-ratio: 9 / 16; background: var(--surface-3); display: grid; place-items: center; color: var(--text-3); overflow: hidden; }
+.ig-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ig-score { position: absolute; top: 8px; right: 8px; }
+.ig-score .score-pill { background: var(--surface); box-shadow: var(--shadow-1); }
+.ig-meta { display: flex; flex-direction: column; gap: 6px; padding: 10px; flex: 1; }
+.ig-cta { margin-top: auto; font-size: 0.8125rem; font-weight: 620; color: var(--accent-text); }
+.skeleton .ig-thumb, .sk-line { background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+.sk-line { display: block; height: 10px; border-radius: 4px; }
+.sk-line.short { width: 60%; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.ig-button { width: 100%; margin-top: 10px; }
+.stat-strip { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.875rem; color: var(--text-2); }
+.stat-strip b { color: var(--text); font-variant-numeric: tabular-nums; }
+.ig-stats { gap: 4px 10px; flex-wrap: wrap; }
+.ig-stats > span { white-space: nowrap; }

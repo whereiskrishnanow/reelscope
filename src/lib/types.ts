@@ -77,6 +77,10 @@ export interface Transcript {
 }
 
 export interface ActualMetrics {
+  source?: 'manual' | 'instagram';
+  fetchedAt?: number;
+  reach?: number;
+  skipRate?: number;
   views?: number;
   likes?: number;
   comments?: number;
@@ -89,6 +93,7 @@ export interface ActualMetrics {
 export type ReportSource =
   | { kind: 'upload'; fileName: string; size: number }
   | { kind: 'url'; url: string; platform: string }
+  | { kind: 'instagram'; mediaId: string; permalink: string; username: string; postedAt: string }
   | { kind: 'sample'; sampleId: string };
 
 export interface Report {

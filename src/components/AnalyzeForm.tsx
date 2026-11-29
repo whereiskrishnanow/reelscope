@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowRight, Info, SlidersHorizontal, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, Film, Info, SlidersHorizontal, Upload, X } from 'lucide-react';
 import { store, usePrefs } from '../lib/store';
-import { analyzeFile, analyzeUrl, classifyUrl } from '../lib/jobs';
+import { analyzeFile, analyzeInstagram, analyzeUrl, classifyUrl } from '../lib/jobs';
+import { connectInstagram, findReelByShortcode, shortcodeFromUrl, useInstagram } from '../lib/instagram';
 import { optionsSummary } from '../lib/options';
 import { fmtBytes, fmtTime } from '../lib/format';
 import type { AnalysisOptions } from '../lib/types';
@@ -13,6 +14,7 @@ const MAX_BYTES = 500 * 1024 * 1024;
 
 export function AnalyzeForm() {
   const prefs = usePrefs();
+  const ig = useInstagram();
   const nav = useNavigate();
   const toast = useToast();
   const [file, setFile] = useState<File | null>(null);
@@ -61,6 +63,24 @@ export function AnalyzeForm() {
     }
     if (!url.trim()) {
       setError('Upload a video or paste a link first.');
+      return;
+    }
+    if (platformLink === 'Instagram' && ig.status === 'connected') {
+      const code = shortcodeFromUrl(url);
+      if (!code) return setError('That Instagram link doesn’t point to a Reel.');
+      setBusy(true);
+      try {
+        const reel = await findReelByShortcode(code);
+        if (!reel) {
+          setError(`That Reel isn’t on @${ig.username}. Instagram only shares Reels from the account you connected, so save it in the app (⋯ → Download) and upload it instead.`);
+          return;
+        }
+        nav(`/report/${analyzeInstagram(reel, ig.username, options)}`);
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     setBusy(true);
@@ -122,6 +142,13 @@ export function AnalyzeForm() {
         </button>
       )}
 
+      {!file && ig.status !== 'unavailable' && (
+        <button type="button" className="btn btn-secondary btn-block ig-button" onClick={() => nav('/instagram')}>
+          <Film size={18} aria-hidden="true" />
+          {ig.status === 'connected' ? `Pick from @${ig.username}` : 'Pick from your Instagram'}
+        </button>
+      )}
+
       {!file && (
         <>
           <div className="or-divider" aria-hidden="true">
@@ -154,9 +181,20 @@ export function AnalyzeForm() {
           {platformLink && !error && (
             <div className="callout" id={`${urlId}-note`} style={{ marginTop: 10 }}>
               <Info size={16} aria-hidden="true" />
-              <span>
-                {platformLink} doesn’t let other websites download videos from a link. Save the Reel first (in the app: <strong>⋯ → Download</strong>), then upload it above.
-              </span>
+              {platformLink === 'Instagram' && ig.status === 'connected' ? (
+                <span>We’ll find this Reel on <strong>@{ig.username}</strong> and pull its real stats.</span>
+              ) : platformLink === 'Instagram' && ig.status === 'disconnected' ? (
+                <span className="stack gap-8">
+                  <span>Instagram only shares Reels from accounts you connect. Connect yours to analyze from a link, or save the Reel and upload it.</span>
+                  <button type="button" className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start' }} onClick={connectInstagram}>
+                    Connect Instagram
+                  </button>
+                </span>
+              ) : (
+                <span>
+                  {platformLink} doesn’t let other websites download videos from a link. Save the Reel first (in the app: <strong>⋯ → Download</strong>), then upload it above.
+                </span>
+              )}
             </div>
           )}
         </>

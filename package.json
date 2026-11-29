@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5179",
     "samples": "python3 scripts/make_samples.py",
-    "deploy": "npm run build && gh-pages -d dist --nojekyll -m \"Deploy to GitHub Pages\""
+    "deploy": "npm run build && gh-pages -d dist --nojekyll -m \"Deploy to GitHub Pages\"",
+    "mock:supabase": "node scripts/mock-supabase.mjs",
+    "dev:mock": "VITE_SUPABASE_URL=http://localhost:54329 VITE_SUPABASE_ANON_KEY=mock vite --port ${PORT:-5181}"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

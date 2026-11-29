@@ -5,6 +5,7 @@ import { ToastProvider } from './components/ui';
 import { usePrefs } from './lib/store';
 import Dashboard from './pages/Dashboard';
 import HistoryPage from './pages/History';
+import InstagramPage from './pages/Instagram';
 import InsightsPage from './pages/Insights';
 import SettingsPage from './pages/Settings';
 import ReportPage from './pages/report/Report';
@@ -44,6 +45,7 @@ export default function App() {
           <Route path="/new" element={<Navigate to="/" replace />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/library" element={<Navigate to="/history" replace />} />
+          <Route path="/instagram" element={<InstagramPage />} />
           <Route path="/insights" element={<InsightsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/report/:id" element={<ReportPage />} />

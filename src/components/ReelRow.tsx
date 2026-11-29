@@ -9,6 +9,7 @@ import { STEPS } from '../lib/jobs';
 export function sourceLabel(r: Report): string {
   if (r.source.kind === 'upload') return 'Upload';
   if (r.source.kind === 'url') return r.source.platform;
+  if (r.source.kind === 'instagram') return `Instagram · @${r.source.username}`;
   return 'Sample';
 }
 

@@ -4,7 +4,7 @@ import { AlertCircle, ArrowLeft, Check, Download, Loader2, MoreHorizontal, Refre
 import { store, useReport } from '../../lib/store';
 import { useResult } from '../../lib/hooks';
 import { deleteReport, retry, STEPS } from '../../lib/jobs';
-import { fmtDate, fmtTime } from '../../lib/format';
+import { fmtDate, fmtNum, fmtTime } from '../../lib/format';
 import { langLabel } from '../../lib/options';
 import type { AnalysisOptions, AnalysisResult, Report } from '../../lib/types';
 import { Menu, ScoreRing, Sheet, useToast } from '../../components/ui';
@@ -65,7 +65,7 @@ function Processing({ r }: { r: Report }) {
           ))}
         </ol>
         <p className="subtle small" style={{ marginTop: 20 }}>
-          Everything runs on your device. You can leave this page; it keeps going while ReelScope is open.
+          {r.source.kind === 'instagram' ? 'The video is fetched from Instagram, then analyzed on your device.' : 'Everything runs on your device.'} You can leave this page; it keeps going while ReelScope is open.
         </p>
       </div>
     </div>
@@ -208,7 +208,7 @@ function ReportView({ r }: { r: Report }) {
         </aside>
 
         <div className="stack gap-16" style={{ minWidth: 0 }}>
-          <ScoreCard res={res} />
+          <ScoreCard r={r} res={res} />
           <Fixes r={r} res={res} flashRec={flashRec} />
           <Strengths items={res.strengths} />
           <Hooks r={r} res={res} />
@@ -245,7 +245,8 @@ function ReportView({ r }: { r: Report }) {
   );
 }
 
-function ScoreCard({ res }: { res: AnalysisResult }) {
+function ScoreCard({ r, res }: { r: Report; res: AnalysisResult }) {
+  const a = r.actual?.source === 'instagram' ? r.actual : null;
   const partial = Object.values(res.sections).some((s) => !s.included);
   const label = partial ? 'Score for selected areas' : 'Reel score';
   return (
@@ -258,6 +259,15 @@ function ScoreCard({ res }: { res: AnalysisResult }) {
           <p className="muted small">{res.summary}</p>
         </div>
       </div>
+      {a && (a.views != null || a.saves != null) && (
+        <div className="stat-strip" aria-label="Real stats from Instagram">
+          {a.views != null && <span><b>{fmtNum(a.views)}</b> views</span>}
+          {a.avgWatchSec != null && <span><b>{a.avgWatchSec.toFixed(1)}s</b> avg watch</span>}
+          {a.saves != null && <span><b>{fmtNum(a.saves)}</b> saves</span>}
+          {a.shares != null && <span><b>{fmtNum(a.shares)}</b> shares</span>}
+          <span className="subtle">from Instagram</span>
+        </div>
+      )}
     </section>
   );
 }

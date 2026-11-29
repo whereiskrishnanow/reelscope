@@ -5,9 +5,13 @@ import App from './App';
 import './styles/global.css';
 import { seedIfNeeded } from './lib/jobs';
 import { initCloud } from './lib/cloud';
+import { handleInstagramCallback, refreshInstagram } from './lib/instagram';
 
 seedIfNeeded();
-void initCloud();
+// Instagram's OAuth redirect lands on …/?code=…#_ — finish it once the session exists.
+const igReturn = /[?&](code|error)=/.test(location.search);
+void initCloud().then(() => (igReturn ? handleInstagramCallback() : refreshInstagram()));
+if (igReturn) history.replaceState(null, '', `${location.pathname}${location.search}#/instagram`);
 
 if (import.meta.env.DEV) {
   void import('./lib/devtools');

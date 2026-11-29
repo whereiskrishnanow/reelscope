@@ -5,13 +5,14 @@ import { buildSampleReports, sampleTranscript, sampleVideoUrl } from './samples'
 import type { AnalysisOptions, Report } from './types';
 import { cleanTitle } from './format';
 import { decodeTo16k, toTranscript, transcribe } from './engine/stt';
+import { captionTitle, downloadReel, reelStats, type IgReel } from './instagram';
 
 export const STEPS = ['Reading video', 'Scanning frames and cuts', 'Measuring audio', 'Transcribing speech', 'Scoring and writing recommendations'];
 
 const running = new Set<string>();
 
 export const SUPPORTED_PLATFORMS: { name: string; re: RegExp }[] = [
-  { name: 'Instagram', re: /^https?:\/\/(www\.)?instagram\.com\/(reel|reels|p)\/[\w-]+/i },
+  { name: 'Instagram', re: /^https?:\/\/(www\.|m\.)?instagram\.com\/([\w.]+\/)?(reel|reels|p|tv)\/[\w-]+/i },
   { name: 'TikTok', re: /^https?:\/\/(www\.|vm\.|m\.)?tiktok\.com\//i },
   { name: 'YouTube Shorts', re: /^https?:\/\/(www\.|m\.)?(youtube\.com\/shorts\/|youtu\.be\/)[\w-]+/i },
   { name: 'Facebook', re: /^https?:\/\/(www\.|m\.)?facebook\.com\/(reel|watch)/i },
@@ -149,11 +150,57 @@ export async function analyzeUrl(url: string, options: AnalysisOptions): Promise
   return { id };
 }
 
+/** Analyze one of the connected account's Reels: download via the Edge Function, pull real stats, then run the engine. */
+export function analyzeInstagram(reel: IgReel, username: string, options: AnalysisOptions): string {
+  const existing = store.get().reports.find((r) => r.source.kind === 'instagram' && r.source.mediaId === reel.id && r.status !== 'error');
+  if (existing) return existing.id;
+  const id = uid();
+  const date = reel.timestamp ? new Date(reel.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+  store.addReport({
+    id,
+    title: options.output.topic.trim() || captionTitle(reel.caption) || `@${username} · ${date}`,
+    createdAt: Date.now(),
+    source: { kind: 'instagram', mediaId: reel.id, permalink: reel.permalink, username, postedAt: reel.timestamp },
+    status: 'processing',
+    progress: { step: 0, pct: 0, note: 'Downloading from Instagram' },
+    options,
+    thumb: reel.thumbnail ?? undefined,
+    hasBlob: true,
+    transcript: null,
+  });
+  void fetchAndProcess(id, reel.id);
+  return id;
+}
+
+async function fetchAndProcess(id: string, mediaId: string) {
+  try {
+    const stats = reelStats(mediaId).catch(() => null);
+    const blob = await downloadReel(mediaId, (pct) => setProgress(id, 0, pct * 0.9, `Downloading from Instagram · ${Math.round(pct * 100)}%`));
+    await videoStore.put(id, blob).catch(() => store.updateReport(id, { hasBlob: false }));
+    await process(id, blob);
+    const actual = await stats;
+    if (actual) store.updateReport(id, { actual });
+  } catch (e) {
+    store.updateReport(id, { status: 'error', error: e instanceof Error ? e.message : 'Couldn’t get this Reel from Instagram.' });
+  }
+}
+
+export async function refreshInstagramStats(id: string) {
+  const r = store.get().reports.find((x) => x.id === id);
+  if (!r || r.source.kind !== 'instagram') return;
+  const actual = await reelStats(r.source.mediaId, r.signals?.duration);
+  store.updateReport(id, { actual });
+}
+
 export async function retry(id: string) {
   const r = store.get().reports.find((x) => x.id === id);
   if (!r) return;
   store.updateReport(id, { status: 'processing', error: undefined, progress: { step: 0, pct: 0 } });
   if (r.source.kind === 'sample') return process(id, sampleVideoUrl(r.source.sampleId), r.source.sampleId);
+  if (r.source.kind === 'instagram') {
+    const blob = await videoStore.get(id).catch(() => undefined);
+    return blob ? process(id, blob) : fetchAndProcess(id, r.source.mediaId);
+  }
   const blob = await videoStore.get(id).catch(() => undefined);
   if (!blob) {
     store.updateReport(id, { status: 'error', error: 'The original video is no longer stored on this device. Upload it again to re-analyze.' });

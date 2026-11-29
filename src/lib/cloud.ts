@@ -45,11 +45,28 @@ function toRow(userId: string, r: Report) {
   };
 }
 
-let started = false;
+let started: Promise<void> | null = null;
 
-export async function initCloud() {
-  if (!supabase || started) return;
-  started = true;
+/** Resolves once the anonymous session exists (or immediately when Supabase isn't configured). */
+export function initCloud(): Promise<void> {
+  if (!supabase) return Promise.resolve();
+  started ??= connect();
+  return started;
+}
+
+/** A valid user JWT for calling Edge Functions. */
+export async function accessToken(): Promise<string | null> {
+  if (!supabase) return null;
+  await initCloud();
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+export const functionsUrl = URL_ ? `${URL_.replace(/\/$/, '')}/functions/v1` : null;
+export const anonKey = KEY ?? null;
+
+async function connect() {
+  if (!supabase) return;
   setCloud({ status: 'connecting' });
   try {
     let { data: sess } = await supabase.auth.getSession();
@@ -98,7 +115,7 @@ export async function initCloud() {
     });
     await flush();
   } catch (e) {
-    started = false;
+    started = null;
     setCloud({ status: 'error', message: e instanceof Error ? e.message : 'Could not reach Supabase' });
   }
 }

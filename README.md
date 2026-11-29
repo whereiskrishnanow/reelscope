@@ -20,9 +20,10 @@ All of this is measured from the actual video in the browser:
 - **Speech** (Whisper via transformers.js, in a Web Worker): transcript with timestamps, language detection, per-line language tags for mixed-language Reels, and an English translation. The first run downloads the ~75 MB model, which the browser then caches.
 - **Scoring** (`src/lib/engine/insights.ts`): rule-based checks with evidence and timestamps, prioritised fixes, key moments, a predicted retention curve and hook rewrites.
 
-### Instagram, TikTok and YouTube links
+### Instagram
 
-These platforms don't let other websites download a video from its link. Pasting one shows how to save the Reel and upload it instead. Direct `.mp4`/`.mov` links that allow cross-origin downloads are analyzed directly. See *Next steps* for the official Instagram API route.
+- **Connect Instagram** (official Instagram API, Business/Creator accounts): pick any of your Reels, or paste a link to one. The video is fetched through the `instagram` Supabase Edge Function and analyzed in the browser, and real stats (views, reach, saves, shares, average watch time, skip rate) are attached to the report. Setup: [docs/instagram-setup.md](docs/instagram-setup.md).
+- Other people's Reels and TikTok/YouTube links can't be downloaded by websites, so ReelScope explains how to save the video and upload it.
 
 ## Cloud sync (Supabase)
 
@@ -41,8 +42,11 @@ src/
   lib/jobs.ts      analysis pipeline and progress
   lib/store.ts     local state (localStorage) + cloud merge
   lib/cloud.ts     Supabase auth + sync
+  lib/instagram.ts Instagram connect, Reel list, stats, video download (via Edge Function)
   pages/           Home, History, Insights (trends/compare), Settings, report/*
 supabase/migrations/   database schema + RLS
+supabase/functions/instagram/  Edge Function (+ Deno unit tests)
+scripts/mock-supabase.mjs      local mock of Supabase + the Instagram function
 scripts/make_samples.py  regenerates the bundled sample Reels
 ```
 
@@ -52,5 +56,4 @@ Tested at 360, 375, 390, 414, 768, 1024 and 1440px with no horizontal overflow. 
 
 ## Next steps
 
-- **Instagram API (official):** connect a Creator/Business account to list your own Reels with their video and real insights (plays, watch time, saves). This needs a Meta developer app and a Supabase Edge Function for the OAuth token exchange.
 - Store videos in Supabase Storage for playback across devices, and add email sign-in to link devices.
