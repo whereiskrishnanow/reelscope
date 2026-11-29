@@ -1,0 +1,299 @@
+[
+  {
+    "id": "sample-morning-habits",
+    "title": "3 morning habits that doubled my focus",
+    "video": "samples/sample-morning-habits.mp4",
+    "poster": "samples/sample-morning-habits.jpg",
+    "duration": 28.773,
+    "width": 1080,
+    "height": 1920,
+    "spokenLanguages": [
+      "en"
+    ],
+    "translationLanguages": [
+      "es",
+      "hi"
+    ],
+    "segments": [
+      {
+        "start": 0.12,
+        "end": 3.728,
+        "text": "I doubled my focus in two weeks with three tiny morning habits.",
+        "lang": "en",
+        "translations": {
+          "es": "Dupliqué mi concentración en dos semanas con tres pequeños hábitos matutinos.",
+          "hi": "मैंने तीन छोटी सुबह की आदतों से दो हफ़्तों में अपना फ़ोकस दोगुना कर लिया।"
+        }
+      },
+      {
+        "start": 3.948,
+        "end": 6.883,
+        "text": "Habit one: no phone for the first thirty minutes.",
+        "lang": "en",
+        "translations": {
+          "es": "Hábito uno: nada de teléfono durante los primeros treinta minutos.",
+          "hi": "पहली आदत: पहले तीस मिनट तक फ़ोन नहीं।"
+        }
+      },
+      {
+        "start": 7.103,
+        "end": 9.546,
+        "text": "Your brain wakes up calm instead of reactive.",
+        "lang": "en",
+        "translations": {
+          "es": "Tu cerebro despierta tranquilo en lugar de reactivo.",
+          "hi": "आपका दिमाग़ घबराहट की बजाय शांति से जागता है।"
+        }
+      },
+      {
+        "start": 9.766,
+        "end": 13.049,
+        "text": "Habit two: drink a full glass of water before coffee.",
+        "lang": "en",
+        "translations": {
+          "es": "Hábito dos: bebe un vaso entero de agua antes del café.",
+          "hi": "दूसरी आदत: कॉफ़ी से पहले एक पूरा गिलास पानी पिएँ।"
+        }
+      },
+      {
+        "start": 13.269,
+        "end": 16.641,
+        "text": "Most of us wake up mildly dehydrated, and it shows.",
+        "lang": "en",
+        "translations": {
+          "es": "La mayoría despertamos un poco deshidratados, y se nota.",
+          "hi": "हम में से ज़्यादातर लोग हल्की पानी की कमी के साथ जागते हैं, और यह दिखता है।"
+        }
+      },
+      {
+        "start": 16.861,
+        "end": 20.168,
+        "text": "Habit three: write down the one task that matters today.",
+        "lang": "en",
+        "translations": {
+          "es": "Hábito tres: escribe la única tarea que importa hoy.",
+          "hi": "तीसरी आदत: आज का सबसे ज़रूरी एक काम लिख लें।"
+        }
+      },
+      {
+        "start": 20.388,
+        "end": 22.694,
+        "text": "Not a to-do list. Just one thing.",
+        "lang": "en",
+        "translations": {
+          "es": "No una lista de pendientes. Solo una cosa.",
+          "hi": "कोई लंबी सूची नहीं। बस एक काम।"
+        }
+      },
+      {
+        "start": 22.914,
+        "end": 25.493,
+        "text": "Try it for seven days and tell me what changed.",
+        "lang": "en",
+        "translations": {
+          "es": "Pruébalo siete días y cuéntame qué cambió.",
+          "hi": "इसे सात दिन आज़माएँ और मुझे बताएँ क्या बदला।"
+        }
+      },
+      {
+        "start": 25.713,
+        "end": 28.073,
+        "text": "Save this so you remember tomorrow morning.",
+        "lang": "en",
+        "translations": {
+          "es": "Guarda esto para recordarlo mañana por la mañana.",
+          "hi": "इसे सेव कर लें ताकि कल सुबह याद रहे।"
+        }
+      }
+    ]
+  },
+  {
+    "id": "sample-street-food",
+    "title": "Hyderabad street food under ₹200",
+    "video": "samples/sample-street-food.mp4",
+    "poster": "samples/sample-street-food.jpg",
+    "duration": 32.2,
+    "width": 720,
+    "height": 1280,
+    "spokenLanguages": [
+      "en",
+      "hi"
+    ],
+    "translationLanguages": [
+      "en",
+      "hi"
+    ],
+    "segments": [
+      {
+        "start": 0.9,
+        "end": 3.545,
+        "text": "Hi guys, welcome back to my channel.",
+        "lang": "en",
+        "translations": {
+          "en": "Hi guys, welcome back to my channel.",
+          "hi": "हाय दोस्तों, मेरे चैनल पर फिर से स्वागत है।"
+        }
+      },
+      {
+        "start": 3.995,
+        "end": 7.683,
+        "text": "So today, I am in Hyderabad, and it is really hot.",
+        "lang": "en",
+        "translations": {
+          "en": "So today, I am in Hyderabad, and it is really hot.",
+          "hi": "तो आज मैं हैदराबाद में हूँ, और यहाँ बहुत गर्मी है।"
+        }
+      },
+      {
+        "start": 8.133,
+        "end": 11.364,
+        "text": "आज हम दो सौ रुपये में पूरा स्ट्रीट फ़ूड टूर करेंगे।",
+        "lang": "hi",
+        "translations": {
+          "en": "Today we will do a full street food tour in two hundred rupees.",
+          "hi": "आज हम दो सौ रुपये में पूरा स्ट्रीट फ़ूड टूर करेंगे।"
+        }
+      },
+      {
+        "start": 11.814,
+        "end": 16.047,
+        "text": "First stop, the famous Irani chai and Osmania biscuits.",
+        "lang": "en",
+        "translations": {
+          "en": "First stop, the famous Irani chai and Osmania biscuits.",
+          "hi": "पहला स्टॉप, मशहूर ईरानी चाय और उस्मानिया बिस्कुट।"
+        }
+      },
+      {
+        "start": 16.497,
+        "end": 19.615,
+        "text": "यह चाय सिर्फ़ बीस रुपये की है, और कमाल की है।",
+        "lang": "hi",
+        "translations": {
+          "en": "This tea costs only twenty rupees, and it is amazing.",
+          "hi": "यह चाय सिर्फ़ बीस रुपये की है, और कमाल की है।"
+        }
+      },
+      {
+        "start": 20.065,
+        "end": 23.233,
+        "text": "Next, we tried mirchi bajji near Charminar.",
+        "lang": "en",
+        "translations": {
+          "en": "Next, we tried mirchi bajji near Charminar.",
+          "hi": "इसके बाद हमने चारमीनार के पास मिर्ची बज्जी खाई।"
+        }
+      },
+      {
+        "start": 23.683,
+        "end": 26.169,
+        "text": "थोड़ा तीखा है, लेकिन बहुत टेस्टी।",
+        "lang": "hi",
+        "translations": {
+          "en": "It is a little spicy, but very tasty.",
+          "hi": "थोड़ा तीखा है, लेकिन बहुत टेस्टी।"
+        }
+      },
+      {
+        "start": 26.619,
+        "end": 29.584,
+        "text": "Total spent, one hundred and eighty rupees.",
+        "lang": "en",
+        "translations": {
+          "en": "Total spent, one hundred and eighty rupees.",
+          "hi": "कुल ख़र्च, एक सौ अस्सी रुपये।"
+        }
+      },
+      {
+        "start": 30.034,
+        "end": 31.504,
+        "text": "बस इतना ही, बाय।",
+        "lang": "hi",
+        "translations": {
+          "en": "That is all, bye.",
+          "hi": "बस इतना ही, बाय।"
+        }
+      }
+    ]
+  },
+  {
+    "id": "sample-pasta",
+    "title": "Pasta cremosa en 10 minutos",
+    "video": "samples/sample-pasta.mp4",
+    "poster": "samples/sample-pasta.jpg",
+    "duration": 21.867,
+    "width": 720,
+    "height": 1280,
+    "spokenLanguages": [
+      "es"
+    ],
+    "translationLanguages": [
+      "en"
+    ],
+    "segments": [
+      {
+        "start": 0.3,
+        "end": 3.411,
+        "text": "¿Tienes diez minutos? Entonces tienes cena.",
+        "lang": "es",
+        "translations": {
+          "en": "Do you have ten minutes? Then you have dinner."
+        }
+      },
+      {
+        "start": 3.711,
+        "end": 5.952,
+        "text": "Pon a hervir la pasta con mucha sal.",
+        "lang": "es",
+        "translations": {
+          "en": "Boil the pasta with plenty of salt."
+        }
+      },
+      {
+        "start": 6.252,
+        "end": 9.162,
+        "text": "Mientras tanto, dora el ajo en mantequilla.",
+        "lang": "es",
+        "translations": {
+          "en": "Meanwhile, brown the garlic in butter."
+        }
+      },
+      {
+        "start": 9.462,
+        "end": 12.305,
+        "text": "Añade un poco del agua de la pasta y el queso.",
+        "lang": "es",
+        "translations": {
+          "en": "Add a little of the pasta water and the cheese."
+        }
+      },
+      {
+        "start": 12.605,
+        "end": 15.573,
+        "text": "Mezcla hasta que quede cremosa, sin grumos.",
+        "lang": "es",
+        "translations": {
+          "en": "Stir until it is creamy, with no lumps."
+        }
+      },
+      {
+        "start": 15.873,
+        "end": 18.067,
+        "text": "Termina con pimienta negra y limón.",
+        "lang": "es",
+        "translations": {
+          "en": "Finish with black pepper and lemon."
+        }
+      },
+      {
+        "start": 18.367,
+        "end": 21.186,
+        "text": "Y listo, una cena rápida y deliciosa.",
+        "lang": "es",
+        "translations": {
+          "en": "And done, a quick and delicious dinner."
+        }
+      }
+    ]
+  }
+]
