@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ArrowRight, Copy, ChevronDown } from 'lucide-react';
+import { Copy, ChevronDown, Play } from 'lucide-react';
 import type { AnalysisResult, Check, Recommendation, Report } from '../../lib/types';
 import { SECTION_META } from '../../lib/options';
+import { fmtTime } from '../../lib/format';
 import { StatusIcon, TimeChip, useToast } from '../../components/ui';
 import { usePlayer } from './player';
 
@@ -9,9 +10,10 @@ export function RecItem({ rec, n, style, flash, defaultOpen }: { rec: Recommenda
   const [open, setOpen] = useState(!!defaultOpen);
   const p = usePlayer();
   const impactCls = rec.impact === 'high' ? 'chip-bad' : rec.impact === 'medium' ? 'chip-warn' : 'chip-info';
+  const isOpen = open || !!flash;
   return (
     <div className={`rec${flash ? ' flash' : ''}`} id={`rec-${rec.id}`}>
-      <button type="button" className="rec-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className="rec-head" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
         <span className="rec-num" aria-hidden="true">{n ?? '•'}</span>
         <span className="stack gap-4" style={{ flex: 1, minWidth: 0 }}>
           <strong style={{ fontWeight: 600, lineHeight: 1.35 }}>{rec.title}</strong>
@@ -20,9 +22,9 @@ export function RecItem({ rec, n, style, flash, defaultOpen }: { rec: Recommenda
             <span className="xsmall subtle">{SECTION_META[rec.section].title}</span>
           </span>
         </span>
-        <ChevronDown size={18} aria-hidden="true" className="subtle" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 160ms', flex: 'none', marginTop: 4 }} />
+        <ChevronDown size={18} aria-hidden="true" className="subtle" style={{ transform: isOpen ? 'rotate(180deg)' : undefined, transition: 'transform 160ms', flex: 'none', marginTop: 4 }} />
       </button>
-      {open && (
+      {isOpen && (
         <div className="rec-body">
           <p className="muted small">{rec.why}</p>
           {style === 'steps' ? (
@@ -37,11 +39,9 @@ export function RecItem({ rec, n, style, flash, defaultOpen }: { rec: Recommenda
             </p>
           )}
           {rec.t != null && (
-            <div style={{ marginTop: 10 }}>
-              <button type="button" className="time-chip" onClick={() => p.seek(rec.t!)}>
-                ▶ Play at {Math.floor(rec.t / 60)}:{String(Math.floor(rec.t % 60)).padStart(2, '0')}
-              </button>
-            </div>
+            <button type="button" className="time-chip" style={{ marginTop: 10 }} onClick={() => p.seek(rec.t!)}>
+              <Play size={12} aria-hidden="true" /> Play at {fmtTime(rec.t)}
+            </button>
           )}
         </div>
       )}
@@ -49,14 +49,36 @@ export function RecItem({ rec, n, style, flash, defaultOpen }: { rec: Recommenda
   );
 }
 
-function PointList({ items, kind }: { items: Check[]; kind: 'good' | 'bad' }) {
-  const p = usePlayer();
-  if (!items.length) return <p className="muted small">{kind === 'good' ? 'No standout strengths yet.' : 'Nothing major to fix.'}</p>;
+export function Fixes({ r, res, flashRec }: { r: Report; res: AnalysisResult; flashRec: string | null }) {
+  const [all, setAll] = useState(false);
+  const flashedHidden = flashRec && res.recommendations.findIndex((x) => x.id === flashRec) >= 3;
+  const list = all || flashedHidden ? res.recommendations : res.recommendations.slice(0, 3);
   return (
-    <div>
+    <section className="card card-pad" aria-labelledby="fix-h">
+      <h2 id="fix-h" style={{ marginBottom: 12 }}>Fix these first</h2>
+      {list.length ? (
+        list.map((rec, i) => <RecItem key={rec.id} rec={rec} n={i + 1} style={r.options.output.recStyle} defaultOpen={i === 0} flash={flashRec === rec.id} />)
+      ) : (
+        <p className="muted small">Nothing important to fix. This Reel is in great shape.</p>
+      )}
+      {res.recommendations.length > 3 && !flashedHidden && (
+        <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setAll((a) => !a)} aria-expanded={all}>
+          {all ? 'Show top 3' : `Show all ${res.recommendations.length} fixes`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function Strengths({ items }: { items: Check[] }) {
+  const p = usePlayer();
+  if (!items.length) return null;
+  return (
+    <section className="card card-pad" aria-labelledby="str-h">
+      <h2 id="str-h" style={{ marginBottom: 4 }}>What’s working</h2>
       {items.map((c) => (
         <div className="point" key={c.id}>
-          <StatusIcon status={kind === 'good' ? 'pass' : c.status} />
+          <StatusIcon status="pass" />
           <div className="stack gap-4" style={{ minWidth: 0, flex: 1 }}>
             <strong style={{ fontWeight: 600, fontSize: '0.9375rem' }}>{c.label}</strong>
             <span className="muted small">{c.detail}</span>
@@ -64,94 +86,37 @@ function PointList({ items, kind }: { items: Check[]; kind: 'good' | 'bad' }) {
           {c.t != null && <TimeChip t={c.t} onSeek={p.seek} label={c.label} />}
         </div>
       ))}
-    </div>
+    </section>
   );
 }
 
-export function Overview({ r, res, onOpenRec, onAllRecs }: { r: Report; res: AnalysisResult; onOpenRec: (id: string) => void; onAllRecs: () => void }) {
-  const p = usePlayer();
+export function Hooks({ r, res }: { r: Report; res: AnalysisResult }) {
   const toast = useToast();
-  const concise = r.options.output.detail === 'concise';
-  const top = res.recommendations.slice(0, concise ? 3 : 5);
+  if (!res.hooks.length) return null;
   return (
-    <div className="stack gap-16">
-      <div className="sw-grid">
-        <section className="card card-pad" aria-labelledby="str-h">
-          <h2 id="str-h" style={{ marginBottom: 4 }}>Strengths</h2>
-          <PointList items={res.strengths} kind="good" />
-        </section>
-        <section className="card card-pad" aria-labelledby="weak-h">
-          <h2 id="weak-h" style={{ marginBottom: 4 }}>Weaknesses</h2>
-          <PointList items={res.weaknesses} kind="bad" />
-        </section>
-      </div>
-
-      <section className="card card-pad" aria-labelledby="recs-h">
-        <div className="card-head">
-          <h2 id="recs-h">Top {top.length} recommendations</h2>
-        </div>
-        {top.length ? top.map((rec, i) => <RecItem key={rec.id} rec={rec} n={i + 1} style={r.options.output.recStyle} defaultOpen={i === 0 && !concise} />) : <p className="muted small">No changes needed. This Reel is in great shape.</p>}
-        {res.recommendations.length > top.length && (
-          <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={onAllRecs}>
-            All {res.recommendations.length} recommendations
-            <ArrowRight size={16} aria-hidden="true" />
-          </button>
-        )}
-      </section>
-
-      <section className="card card-pad" aria-labelledby="mom-h">
-        <h2 id="mom-h" style={{ marginBottom: 4 }}>Key timestamps</h2>
-        {res.moments.map((m, i) => (
-          <div className="moment-row" key={i}>
-            <TimeChip t={m.t} onSeek={p.seek} label={m.label} />
-            <div className="stack gap-4" style={{ flex: 1, minWidth: 0 }}>
-              <span className="row" style={{ gap: 6 }}>
-                <span className={`dot ${m.kind === 'good' ? 'good' : m.kind === 'warn' ? 'ok' : ''}`} aria-hidden="true" />
-                <strong style={{ fontWeight: 600, fontSize: '0.9375rem' }}>{m.label}</strong>
-                <span className="sr-only">{m.kind === 'good' ? '(working well)' : m.kind === 'warn' ? '(needs attention)' : ''}</span>
-              </span>
-              <span className="muted small">{m.detail}</span>
-            </div>
-            {m.recId && res.recommendations.some((x) => x.id === m.recId) && (
-              <button type="button" className="link-btn small" onClick={() => onOpenRec(m.recId!)}>
-                Fix
-              </button>
-            )}
+    <section className="card card-pad" aria-labelledby="hooks-h">
+      <h2 id="hooks-h" style={{ marginBottom: 4 }}>Try a stronger hook</h2>
+      {r.transcript?.segments[0] && (
+        <p className="small muted" style={{ marginBottom: 12 }}>
+          You said: <q>{r.transcript.segments[0].text}</q>
+        </p>
+      )}
+      <div className="hook-grid">
+        {res.hooks.slice(0, 3).map((h) => (
+          <div className="hook-card" key={h.text}>
+            <q>{h.text}</q>
+            <span className="small muted">{h.angle} · {h.why}</span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ alignSelf: 'flex-start', marginLeft: -8 }}
+              onClick={() => navigator.clipboard?.writeText(h.text).then(() => toast('Hook copied'), () => toast('Copy not available'))}
+            >
+              <Copy size={14} aria-hidden="true" /> Copy
+            </button>
           </div>
         ))}
-      </section>
-
-      {res.hooks.length > 0 && (
-        <section className="card card-pad" aria-labelledby="hooks-h">
-          <div className="card-head">
-            <h2 id="hooks-h">Improved hooks</h2>
-          </div>
-          {r.transcript?.segments[0] && (
-            <p className="small muted" style={{ marginBottom: 12 }}>
-              Current: <q>{r.transcript.segments[0].text}</q>
-            </p>
-          )}
-          <div className="hook-grid">
-            {res.hooks.map((h) => (
-              <div className="hook-card" key={h.text}>
-                <span className="chip" style={{ alignSelf: 'flex-start', height: 24 }}>{h.angle}</span>
-                <q>{h.text}</q>
-                {!concise && <span className="small muted">{h.why}</span>}
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ alignSelf: 'flex-start', marginLeft: -8 }}
-                  onClick={() => {
-                    navigator.clipboard?.writeText(h.text).then(() => toast('Hook copied'), () => toast('Copy not available'));
-                  }}
-                >
-                  <Copy size={14} aria-hidden="true" /> Copy
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
+      </div>
+    </section>
   );
 }

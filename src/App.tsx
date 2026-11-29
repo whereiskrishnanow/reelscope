@@ -1,11 +1,10 @@
 import { useEffect } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { ToastProvider } from './components/ui';
 import { usePrefs } from './lib/store';
 import Dashboard from './pages/Dashboard';
-import NewAnalysis from './pages/NewAnalysis';
-import LibraryPage from './pages/Library';
+import HistoryPage from './pages/History';
 import InsightsPage from './pages/Insights';
 import SettingsPage from './pages/Settings';
 import ReportPage from './pages/report/Report';
@@ -42,8 +41,9 @@ export default function App() {
       <AppShell>
         <Routes>
           <Route path="/" element={<Dashboard />} />
-          <Route path="/new" element={<NewAnalysis />} />
-          <Route path="/library" element={<LibraryPage />} />
+          <Route path="/new" element={<Navigate to="/" replace />} />
+          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/library" element={<Navigate to="/history" replace />} />
           <Route path="/insights" element={<InsightsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/report/:id" element={<ReportPage />} />

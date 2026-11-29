@@ -7,9 +7,12 @@
     "dev": "vite --port 5179 --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5179",
-    "samples": "python3 scripts/make_samples.py"
+    "samples": "python3 scripts/make_samples.py",
+    "deploy": "npm run build && gh-pages -d dist --nojekyll -m \"Deploy to GitHub Pages\""
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@supabase/supabase-js": "^2.119.2",
     "lucide-react": "^0.460.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -20,7 +23,9 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "gh-pages": "^6.3.0",
     "typescript": "^5.6.3",
     "vite": "^5.4.11"
-  }
+  },
+  "homepage": "https://whereiskrishnanow.github.io/reelscope/"
 }

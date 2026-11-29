@@ -1,9 +1,10 @@
 import { store, uid } from './store';
 import { videoStore } from './idb';
 import { extractSignals } from './engine/signals';
-import { buildSampleReports, sampleTranscript, sampleVideoUrl, SAMPLES } from './samples';
+import { buildSampleReports, sampleTranscript, sampleVideoUrl } from './samples';
 import type { AnalysisOptions, Report } from './types';
 import { cleanTitle } from './format';
+import { decodeTo16k, toTranscript, transcribe } from './engine/stt';
 
 export const STEPS = ['Reading video', 'Scanning frames and cuts', 'Measuring audio', 'Transcribing speech', 'Scoring and writing recommendations'];
 
@@ -32,8 +33,22 @@ export function classifyUrl(raw: string): { ok: true; platform: string; direct: 
   return { ok: false, message: 'That link isn’t a Reel we can read. Use an Instagram Reel, TikTok, YouTube Shorts or Facebook Reel link, or a direct .mp4/.mov file.' };
 }
 
-function setProgress(id: string, step: number, pct: number) {
-  store.updateReport(id, { progress: { step, pct: Math.round(pct * 100) / 100 } });
+function setProgress(id: string, step: number, pct: number, note?: string) {
+  store.updateReport(id, { progress: { step, pct: Math.round(pct * 100) / 100, note } });
+}
+
+async function runStt(id: string, src: Blob | string, o: AnalysisOptions) {
+  setProgress(id, 3, 0.05, 'Preparing audio');
+  const audio = await decodeTo16k(src);
+  if (!audio) return null;
+  const translate = o.language.translation === 'en';
+  const forced = o.language.autoDetect ? null : o.language.primary;
+  const res = await transcribe(audio, { translate, language: forced }, (p) => {
+    if (p.phase === 'download') setProgress(id, 3, 0.1 + (p.pct ?? 0) * 0.4, `Downloading speech model (one time) · ${Math.round((p.pct ?? 0) * 100)}%`);
+    if (p.phase === 'transcribe') setProgress(id, 3, 0.55, 'Listening to the audio');
+    if (p.phase === 'translate') setProgress(id, 3, 0.8, 'Translating to English');
+  });
+  return toTranscript(res.chunks, res.translated, forced, res.language);
 }
 
 async function process(id: string, src: Blob | string, transcriptFrom?: string) {
@@ -49,11 +64,20 @@ async function process(id: string, src: Blob | string, transcriptFrom?: string) 
       if (p.phase === 'frames') setProgress(id, 1, p.pct);
       if (p.phase === 'audio') setProgress(id, 2, p.pct);
     });
-    setProgress(id, 3, 0.5);
-    const transcript = transcriptFrom ? sampleTranscript(transcriptFrom) : (r.transcript ?? null);
-    await new Promise((res) => setTimeout(res, 350));
+    setProgress(id, 3, 0);
+    let transcript = transcriptFrom ? sampleTranscript(transcriptFrom) : (r.transcript ?? null);
+    let sttError: string | undefined;
+    if (!transcript && r.options.analysis.transcribe && signals.audio) {
+      try {
+        transcript = await runStt(id, src, r.options);
+      } catch (e) {
+        sttError = e instanceof Error ? e.message : 'Speech-to-text failed.';
+        console.warn('STT failed', e);
+      }
+    }
     setProgress(id, 4, 0.6);
-    await new Promise((res) => setTimeout(res, 300));
+    await new Promise((res) => setTimeout(res, 250));
+    if (sttError) console.info('Continuing without transcript:', sttError);
     store.updateReport(id, (cur) => ({
       status: 'done',
       progress: undefined,
@@ -92,60 +116,36 @@ export async function analyzeFile(file: File, options: AnalysisOptions): Promise
   return id;
 }
 
-/** Deterministic pick of a demo clip for a platform link. */
-function demoClipFor(url: string): string {
-  let h = 0;
-  for (const ch of url) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return SAMPLES[h % SAMPLES.length].id;
-}
-
-export async function analyzeUrl(url: string, options: AnalysisOptions, demoMode: boolean): Promise<{ id?: string; error?: string }> {
+export async function analyzeUrl(url: string, options: AnalysisOptions): Promise<{ id?: string; error?: string }> {
   const c = classifyUrl(url);
   if (!c.ok) return { error: c.message };
+  if (!c.direct) {
+    return { error: `${c.platform} doesn’t let other websites download videos from a link. Save the Reel in the app (⋯ → Download), then upload the file here.` };
+  }
   const href = url.startsWith('http') ? url.trim() : `https://${url.trim()}`;
   const id = uid();
   const short = new URL(href).pathname.split('/').filter(Boolean).slice(-1)[0] ?? '';
-
-  if (c.direct) {
-    let blob: Blob;
-    try {
-      const res = await fetch(href);
-      if (!res.ok) throw new Error(String(res.status));
-      blob = await res.blob();
-    } catch {
-      return { error: 'That server doesn’t allow the video to be downloaded from the browser. Download it and upload the file instead.' };
-    }
-    store.addReport({
-      id,
-      title: options.output.topic.trim() || cleanTitle(short || 'Linked video'),
-      createdAt: Date.now(),
-      source: { kind: 'url', url: href, platform: c.platform },
-      status: 'processing',
-      progress: { step: 0, pct: 0 },
-      options,
-      hasBlob: true,
-      transcript: null,
-    });
-    await videoStore.put(id, blob).catch(() => store.updateReport(id, { hasBlob: false }));
-    void process(id, blob);
-    return { id };
+  let blob: Blob;
+  try {
+    const res = await fetch(href);
+    if (!res.ok) throw new Error(String(res.status));
+    blob = await res.blob();
+  } catch {
+    return { error: 'That server doesn’t allow the video to be downloaded from the browser. Download it and upload the file instead.' };
   }
-
-  if (!demoMode) {
-    return { error: `Downloading from ${c.platform} needs the ReelScope server connector, which isn’t configured in this build. Upload the video file instead, or turn on Demo mode in Settings.` };
-  }
-  const clip = demoClipFor(href);
   store.addReport({
     id,
-    title: options.output.topic.trim() || `${c.platform} · ${short.slice(0, 14)}`,
+    title: options.output.topic.trim() || cleanTitle(short || 'Linked video'),
     createdAt: Date.now(),
-    source: { kind: 'url', url: href, platform: c.platform, demoClip: clip },
+    source: { kind: 'url', url: href, platform: c.platform },
     status: 'processing',
     progress: { step: 0, pct: 0 },
     options,
-    videoUrl: sampleVideoUrl(clip),
+    hasBlob: true,
+    transcript: null,
   });
-  void process(id, sampleVideoUrl(clip), clip);
+  await videoStore.put(id, blob).catch(() => store.updateReport(id, { hasBlob: false }));
+  void process(id, blob);
   return { id };
 }
 
@@ -154,7 +154,6 @@ export async function retry(id: string) {
   if (!r) return;
   store.updateReport(id, { status: 'processing', error: undefined, progress: { step: 0, pct: 0 } });
   if (r.source.kind === 'sample') return process(id, sampleVideoUrl(r.source.sampleId), r.source.sampleId);
-  if (r.source.kind === 'url' && r.source.demoClip) return process(id, sampleVideoUrl(r.source.demoClip), r.source.demoClip);
   const blob = await videoStore.get(id).catch(() => undefined);
   if (!blob) {
     store.updateReport(id, { status: 'error', error: 'The original video is no longer stored on this device. Upload it again to re-analyze.' });

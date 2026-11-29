@@ -43,7 +43,7 @@ function Trends({ list }: { list: Scored[] }) {
   if (!list.length)
     return (
       <div className="card">
-        <EmptyState icon={<BarChart3 size={24} />} title="Nothing to show yet" body="Analyze a Reel and your trends will appear here." action={<Link className="btn btn-primary" to="/new">Analyze a Reel</Link>} />
+        <EmptyState icon={<BarChart3 size={24} />} title="Nothing to show yet" body="Analyze a Reel and your trends will appear here." action={<Link className="btn btn-primary" to="/">Analyze a Reel</Link>} />
       </div>
     );
   const sorted = [...list].sort((a, b) => a.r.createdAt - b.r.createdAt);

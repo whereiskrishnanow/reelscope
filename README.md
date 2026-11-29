@@ -1,47 +1,56 @@
 # ReelScope
 
-Analyze a short-form video (Reel, Short, TikTok) and get a clear score, the three biggest strengths and weaknesses, ranked fixes with timestamps, and better hook lines. Simple on the surface; the detail sits one tap deeper.
+Upload a Reel and get a score, the three fixes that matter most, what's already working, and stronger hook lines. Everything runs in your browser.
+
+**Live:** https://whereiskrishnanow.github.io/reelscope/
 
 ```bash
 npm install
 npm run dev        # http://localhost:5179
 npm run build      # type-check + production build into dist/
+npm run deploy     # build and publish dist/ to the gh-pages branch
 ```
 
-## How it's organised
+## What it analyzes
 
-| Screen | What's there |
-|---|---|
-| **Home** | Welcome, the Analyze card (upload or paste a link, Advanced options collapsed), four headline numbers, recent Reels, three insights |
-| **Report** | Video with a key-moment timeline → score + summary → tabs: **Overview** (strengths, weaknesses, top recommendations, key timestamps, improved hooks), **Analysis** (collapsible sections: hook, retention & pacing, visual, audio, storytelling, captions, CTA, performance, all recommendations), **Transcript** (synced, translated, code-switching tags, SRT/VTT export) |
-| **Library** | Search, filter (mine / competitors), sort. A table on desktop, cards on phones |
-| **Insights** | Score trend, averages by area, patterns, and a two-Reel **Compare** (e.g. yours vs. a competitor's) |
-| **Settings** | Theme (light default, dark, system), reduce motion, default analysis preferences, data export/reset |
+All of this is measured from the actual video in the browser:
 
-Advanced options (analysis depth and focus, language and translation, report and subtitle output, audience, objective, tone) open inline on tablet and desktop, and as a bottom sheet on phones. They can be changed after the fact from **Adjust** on any report. Re-scoring is instant because the measurements are stored.
+- **Frames** (canvas, every 0.25s): brightness, contrast, colour, detail, and scene cuts from frame-to-frame change.
+- **Audio** (Web Audio): voice level, clipping, consistency, background noise, speech and dead air.
+- **Speech** (Whisper via transformers.js, in a Web Worker): transcript with timestamps, language detection, per-line language tags for mixed-language Reels, and an English translation. The first run downloads the ~75 MB model, which the browser then caches.
+- **Scoring** (`src/lib/engine/insights.ts`): rule-based checks with evidence and timestamps, prioritised fixes, key moments, a predicted retention curve and hook rewrites.
 
-## What is measured vs. what is demo
+### Instagram, TikTok and YouTube links
 
-**Measured in the browser from the actual file** (`src/lib/engine/signals.ts`):
-- Frames are sampled every 0.25s (0.5s in Quick mode): brightness, contrast, saturation, detail and frame-to-frame change, which drives scene-cut detection.
-- Audio is decoded with Web Audio: loudness per 50ms, clipping, speech/silence segments and dead air.
-- Resolution, aspect ratio and duration.
+These platforms don't let other websites download a video from its link. Pasting one shows how to save the Reel and upload it instead. Direct `.mp4`/`.mov` links that allow cross-origin downloads are analyzed directly. See *Next steps* for the official Instagram API route.
 
-**Rule-based scoring** (`src/lib/engine/insights.ts`, `text.ts`, `hooks.ts`) turns those signals plus the transcript into section scores, checks with evidence, recommendations, key moments, a predicted retention curve and hook rewrites. It's deterministic: the same input always gives the same report.
+## Cloud sync (Supabase)
 
-**Not connected in this build** (each has a clean seam to plug into):
-- **Speech-to-text.** Uploads get no automatic transcript. Users can import an `.srt`/`.vtt` (Transcript tab), which unlocks the storytelling, captions and CTA sections. A real STT service would fill `Report.transcript` in `src/lib/jobs.ts → process()`.
-- **Platform downloads** (Instagram/TikTok/YouTube). Browsers can't fetch these. With **Demo mode** on (Settings), a pasted platform link runs on a bundled sample clip and is badged "Demo clip". Direct `.mp4/.mov` links that allow CORS are analyzed for real.
-- **Report language.** Reports are written in English; transcript and subtitle languages follow the user's choice.
-- **Performance** is a model prediction, labelled as such. Users can enter real views, likes, saves and so on to get actual engagement rates next to the prediction.
+Reports sync to Supabase when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set at build time (see `.env.example`). Without them the app runs local-only.
 
-## Sample Reels
+- Each browser signs in **anonymously**, so there's no login screen. Enable *Anonymous sign-ins* under Authentication → Sign In / Providers.
+- Run `supabase/migrations/20261130000000_reports.sql` in the SQL editor, or `supabase db push`. It creates `public.reports` with row-level security so users only see their own rows.
+- Report data syncs. Video files stay on the device (IndexedDB).
 
-`public/samples/*.mp4` are real videos generated by `npm run samples` (macOS `say` narration, Pillow scene cards, ffmpeg motion). Their transcripts and translations live in `src/data/sample-transcripts.json`. `src/data/sample-signals.json` holds the precomputed measurements so first-run reports render instantly. Regenerate them with `await window.__precomputeSamples()` in the dev server console.
+## Project layout
 
-## Responsive and accessibility notes
+```
+src/
+  lib/engine/      signals.ts (frames + audio), stt.ts + stt.worker.ts (Whisper),
+                   insights.ts (scoring), text.ts, hooks.ts
+  lib/jobs.ts      analysis pipeline and progress
+  lib/store.ts     local state (localStorage) + cloud merge
+  lib/cloud.ts     Supabase auth + sync
+  pages/           Home, History, Insights (trends/compare), Settings, report/*
+supabase/migrations/   database schema + RLS
+scripts/make_samples.py  regenerates the bundled sample Reels
+```
 
-- Breakpoints: phones < 768px (top bar + bottom nav with a centre Analyze button, bottom sheets, mini-player when the video scrolls away), tablets 768–1023px (sticky video beside the report), desktop ≥ 1024px (sidebar).
-- Tested for horizontal overflow on every screen and report tab at 360, 375, 390, 414, 768, 1024 and 1440px.
-- Semantic landmarks, skip link, labelled form controls, ARIA tabs, radios, switches and accordions with arrow-key support, visible focus rings, 44px primary controls (chips and time stamps grow to 38px on touch screens), reduced-motion support, forced-colors fallbacks. Charts include screen-reader data tables.
-- Everything is stored on-device: report data in `localStorage`, uploaded videos in IndexedDB.
+## Accessibility and responsiveness
+
+Tested at 360, 375, 390, 414, 768, 1024 and 1440px with no horizontal overflow. Includes semantic landmarks, a skip link, labelled controls, keyboard-operable tabs, switches and accordions, visible focus, reduced-motion support, and screen-reader tables behind each chart. Light theme by default, with dark and system options.
+
+## Next steps
+
+- **Instagram API (official):** connect a Creator/Business account to list your own Reels with their video and real insights (plays, watch time, saves). This needs a Meta developer app and a Supabase Edge Function for the OAuth token exchange.
+- Store videos in Supabase Storage for playback across devices, and add email sign-in to link devices.

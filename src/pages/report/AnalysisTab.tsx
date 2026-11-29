@@ -1,15 +1,16 @@
 import { useId, useState, type Dispatch, type SetStateAction } from 'react';
 import { FileText, Plus } from 'lucide-react';
 import type { ActualMetrics, AnalysisResult, Report, SectionKey } from '../../lib/types';
-import { SECTION_META, SECTION_ORDER } from '../../lib/options';
+import { SECTION_META, SECTION_ORDER, langLabel } from '../../lib/options';
 import { store } from '../../lib/store';
 import { fmtNum } from '../../lib/format';
-import { Accordion, ScorePill, StatusIcon, TimeChip, Segmented } from '../../components/ui';
+import { Accordion, ScorePill, StatusIcon, TimeChip } from '../../components/ui';
 import { LoudnessChart, RetentionChart, ShotStrip } from '../../components/charts';
 import { usePlayer } from './player';
 import { RecItem } from './Overview';
+import { TranscriptTab } from './TranscriptTab';
 
-export function AnalysisTab({ r, res, open, setOpen, flashRec, onTranscript }: { r: Report; res: AnalysisResult; open: Set<string>; setOpen: Dispatch<SetStateAction<Set<string>>>; flashRec: string | null; onTranscript: () => void }) {
+export function AnalysisTab({ r, res, open, setOpen, onOpenSection }: { r: Report; res: AnalysisResult; open: Set<string>; setOpen: Dispatch<SetStateAction<Set<string>>>; onOpenSection: (k: string) => void }) {
   const toggle = (k: string) =>
     setOpen((s) => {
       const n = new Set(s);
@@ -17,25 +18,27 @@ export function AnalysisTab({ r, res, open, setOpen, flashRec, onTranscript }: {
       else n.add(k);
       return n;
     });
-  const allKeys = [...SECTION_ORDER, 'recs'];
-  const allOpen = allKeys.every((k) => open.has(k));
   return (
     <div>
-      <div className="row" style={{ marginBottom: 10 }}>
-        <p className="muted small" style={{ flex: 1 }}>Tap a section for evidence, timestamps and fixes.</p>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(allOpen ? new Set() : new Set(allKeys))}>
-          {allOpen ? 'Collapse all' : 'Expand all'}
-        </button>
-      </div>
-      {SECTION_ORDER.map((k) => (
-        <Section key={k} k={k} r={r} res={res} open={open.has(k)} onToggle={() => toggle(k)} flashRec={flashRec} onTranscript={onTranscript} />
+      {SECTION_ORDER.filter((k) => res.sections[k].included || k !== 'performance').map((k) => (
+        <Section key={k} k={k} r={r} res={res} open={open.has(k)} onToggle={() => toggle(k)} onTranscript={() => onOpenSection('transcript')} />
       ))}
-      <AllRecs r={r} res={res} open={open.has('recs')} onToggle={() => toggle('recs')} flashRec={flashRec} />
+      <Accordion
+        id="sec-transcript"
+        title="Transcript"
+        subtitle={r.transcript ? `${r.transcript.segments.length} lines · ${r.transcript.spokenLanguages.map(langLabel).join(' + ')}` : 'No speech found yet'}
+        open={open.has('transcript')}
+        onToggle={() => toggle('transcript')}
+      >
+        <div style={{ marginTop: 12 }}>
+          <TranscriptTab r={r} res={res} />
+        </div>
+      </Accordion>
     </div>
   );
 }
 
-function Section({ k, r, res, open, onToggle, flashRec, onTranscript }: { k: SectionKey; r: Report; res: AnalysisResult; open: boolean; onToggle: () => void; flashRec: string | null; onTranscript: () => void }) {
+function Section({ k, r, res, open, onToggle, onTranscript }: { k: SectionKey; r: Report; res: AnalysisResult; open: boolean; onToggle: () => void; onTranscript: () => void }) {
   const sec = res.sections[k];
   const p = usePlayer();
   const concise = r.options.output.detail === 'concise';
@@ -72,7 +75,7 @@ function Section({ k, r, res, open, onToggle, flashRec, onTranscript }: { k: Sec
           <div className="stack gap-8">
             <span>{sec.unavailable}</span>
             <button type="button" className="link-btn small" style={{ alignSelf: 'flex-start' }} onClick={onTranscript}>
-              Go to Transcript
+              Open transcript
             </button>
           </div>
         </div>
@@ -142,35 +145,12 @@ function Section({ k, r, res, open, onToggle, flashRec, onTranscript }: { k: Sec
             <>
               <h4 className="small" style={{ fontWeight: 600, margin: '16px 0 8px' }}>How to improve</h4>
               {recs.map((rec) => (
-                <RecItem key={rec.id} rec={rec} style={r.options.output.recStyle} flash={flashRec === rec.id} defaultOpen={flashRec === rec.id} />
+                <RecItem key={rec.id} rec={rec} style={r.options.output.recStyle} />
               ))}
             </>
           )}
         </>
       )}
-    </Accordion>
-  );
-}
-
-function AllRecs({ r, res, open, onToggle, flashRec }: { r: Report; res: AnalysisResult; open: boolean; onToggle: () => void; flashRec: string | null }) {
-  const [impact, setImpact] = useState<'all' | 'high' | 'medium' | 'low'>('all');
-  const list = res.recommendations.filter((x) => impact === 'all' || x.impact === impact);
-  return (
-    <Accordion id="sec-recs" title="All recommendations" subtitle={`${res.recommendations.length} suggestions, ranked by impact`} open={open} onToggle={onToggle}>
-      <div style={{ margin: '12px 0' }}>
-        <Segmented
-          label="Filter by impact"
-          value={impact}
-          onChange={setImpact}
-          options={[
-            { value: 'all', label: 'All' },
-            { value: 'high', label: 'High' },
-            { value: 'medium', label: 'Medium' },
-            { value: 'low', label: 'Low' },
-          ]}
-        />
-      </div>
-      {list.length ? list.map((rec, i) => <RecItem key={rec.id} rec={rec} n={i + 1} style={r.options.output.recStyle} flash={flashRec === rec.id} />) : <p className="muted small">No {impact}-impact suggestions.</p>}
     </Accordion>
   );
 }

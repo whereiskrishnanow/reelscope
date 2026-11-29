@@ -6,6 +6,8 @@ import { defaultOptions } from '../lib/options';
 import { Segmented, Switch, useToast } from '../components/ui';
 import { OptionsForm } from '../components/OptionsForm';
 import { download } from '../lib/subtitles';
+import { useCloud, initCloud } from '../lib/cloud';
+import { Cloud, CloudOff, Loader2 } from 'lucide-react';
 
 export default function SettingsPage() {
   const prefs = usePrefs();
@@ -41,9 +43,14 @@ export default function SettingsPage() {
         </section>
 
         <section className="card card-pad" aria-labelledby="def-h">
-          <h2 id="def-h" style={{ marginBottom: 4 }}>Default analysis preferences</h2>
-          <p className="muted small" style={{ marginBottom: 12 }}>Used for every new analysis. You can still change them per Reel.</p>
-          <OptionsForm value={defaults} onChange={setDefaults} idBase="settings-opts" />
+          <h2 id="def-h" style={{ marginBottom: 4 }}>Default options</h2>
+          <p className="muted small" style={{ marginBottom: 12 }}>Used for every new analysis. The recommended defaults suit most Reels.</p>
+          <details className="details">
+            <summary>Change default options</summary>
+            <div style={{ paddingTop: 12 }}>
+              <OptionsForm value={defaults} onChange={setDefaults} idBase="settings-opts" />
+            </div>
+          </details>
           <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
             <button className="btn btn-ghost btn-sm" onClick={() => setDefaults(defaultOptions())}>Reset to recommended</button>
             <button className="btn btn-primary btn-sm" disabled={!dirty} onClick={() => (store.setPrefs({ defaults }), toast('Defaults saved'))}>
@@ -52,14 +59,9 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        <section className="card card-pad" aria-labelledby="links-h">
-          <h2 id="links-h" style={{ marginBottom: 8 }}>Platform links</h2>
-          <Switch
-            checked={prefs.demoMode}
-            onChange={(demoMode) => store.setPrefs({ demoMode })}
-            label="Demo mode for platform links"
-            hint="Downloading from Instagram, TikTok or YouTube needs a server connector. With demo mode on, pasted links run on a bundled sample clip and are labelled “Demo clip”."
-          />
+        <section className="card card-pad" aria-labelledby="sync-h">
+          <h2 id="sync-h" style={{ marginBottom: 8 }}>Cloud sync</h2>
+          <CloudStatus />
         </section>
 
         <section className="card card-pad" aria-labelledby="data-h">
@@ -95,6 +97,38 @@ export default function SettingsPage() {
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+function CloudStatus() {
+  const c = useCloud();
+  if (c.status === 'off')
+    return (
+      <div className="row" style={{ alignItems: 'flex-start', gap: 10 }}>
+        <CloudOff size={18} aria-hidden="true" className="subtle" style={{ marginTop: 2 }} />
+        <p className="muted small">Not connected. Reports are saved in this browser only.</p>
+      </div>
+    );
+  if (c.status === 'connecting')
+    return (
+      <p className="row muted small">
+        <Loader2 size={16} className="spin" aria-hidden="true" /> Connecting…
+      </p>
+    );
+  if (c.status === 'error')
+    return (
+      <div className="stack gap-8">
+        <p className="error-text">{c.message}</p>
+        <button className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void initCloud()}>
+          Try again
+        </button>
+      </div>
+    );
+  return (
+    <div className="row" style={{ alignItems: 'flex-start', gap: 10 }}>
+      <Cloud size={18} aria-hidden="true" style={{ marginTop: 2, color: 'var(--good-text)' }} />
+      <p className="muted small">Reports are backed up to the cloud. Videos stay on this device.</p>
     </div>
   );
 }

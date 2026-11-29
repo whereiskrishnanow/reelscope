@@ -27,6 +27,7 @@ export interface AnalysisOptions {
     mode: AnalysisMode;
     modules: SectionKey[];
     competitor: boolean;
+    transcribe: boolean;
   };
   output: {
     detail: 'detailed' | 'concise';
@@ -69,7 +70,7 @@ export interface Segment {
 }
 
 export interface Transcript {
-  source: 'sample' | 'import';
+  source: 'sample' | 'import' | 'stt';
   spokenLanguages: LangCode[];
   translationLanguages: LangCode[];
   segments: Segment[];
@@ -87,17 +88,18 @@ export interface ActualMetrics {
 
 export type ReportSource =
   | { kind: 'upload'; fileName: string; size: number }
-  | { kind: 'url'; url: string; platform: string; demoClip?: string }
+  | { kind: 'url'; url: string; platform: string }
   | { kind: 'sample'; sampleId: string };
 
 export interface Report {
   id: string;
   title: string;
   createdAt: number;
+  updatedAt?: number;
   source: ReportSource;
   status: 'processing' | 'done' | 'error';
   error?: string;
-  progress?: { step: number; pct: number };
+  progress?: { step: number; pct: number; note?: string };
   options: AnalysisOptions;
   thumb?: string;
   videoUrl?: string; // for bundled sample clips

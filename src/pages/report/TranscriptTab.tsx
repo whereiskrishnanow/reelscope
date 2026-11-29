@@ -59,7 +59,7 @@ export function TranscriptTab({ r, res }: { r: Report; res: AnalysisResult }) {
   const subsLang = view === 'translation' && lang !== 'none' ? lang : 'original';
 
   return (
-    <div className="card card-pad">
+    <div>
       <div className="tr-toolbar">
         {translations.length > 0 && (
           <>
@@ -132,7 +132,9 @@ export function TranscriptTab({ r, res }: { r: Report; res: AnalysisResult }) {
       <div className="tr-list" ref={listRef}>
         {tr.segments.map((s, i) => {
           const showOrig = view !== 'translation' || lang === 'none';
-          const showTrans = (view === 'translation' || view === 'both') && lang !== 'none';
+          const tText = lang !== 'none' ? s.translations[lang] : undefined;
+          const same = !!tText && tText.trim().toLowerCase().replace(/[.,!?]/g, '') === s.text.trim().toLowerCase().replace(/[.,!?]/g, '');
+          const showTrans = (view === 'translation' || view === 'both') && lang !== 'none' && !(view === 'both' && same);
           return (
             <div key={i} data-i={i} className={`tr-seg${i === activeIdx ? ' active' : ''}${ts.timestamps ? '' : ' no-ts'}`} aria-current={i === activeIdx ? 'true' : undefined}>
               {ts.timestamps && <TimeChip t={s.start} onSeek={p.seek} />}
@@ -159,9 +161,9 @@ export function TranscriptTab({ r, res }: { r: Report; res: AnalysisResult }) {
           );
         })}
       </div>
-      {r.transcript?.source === 'sample' && r.source.kind !== 'upload' && (
+      {r.transcript?.source === 'stt' && (
         <p className="xsmall subtle" style={{ marginTop: 12 }}>
-          Sample transcript bundled with this clip. Speech-to-text for your own uploads plugs into the same view.
+          Transcribed on your device with Whisper. Names and slang may need a quick check.
         </p>
       )}
     </div>
@@ -184,11 +186,11 @@ function NoTranscript({ r, res }: { r: Report; res: AnalysisResult }) {
     toast(`Imported ${parsed.segments.length} lines`);
   };
   return (
-    <div className="card card-pad">
+    <div>
       <EmptyState
         icon={<Mic size={24} />}
-        title="No transcript yet"
-        body="Speech-to-text isn’t connected in this build. Import the captions you exported from your editor (or from Instagram/TikTok auto-captions) to unlock storytelling, captions and CTA analysis."
+        title="No speech found"
+        body={r.options.analysis.transcribe ? 'We didn’t hear any speech in this video. If it has voice-over, you can import a captions file instead.' : 'Speech-to-text was turned off for this analysis. Re-analyze with it on, or import a captions file.'}
       />
       <div className="stack gap-12" style={{ maxWidth: 420, margin: '0 auto' }}>
         <SelectField id={id} label="Caption language" value={lang} onChange={setLang} options={LANGUAGES.map((l) => ({ value: l.code, label: l.label }))} />

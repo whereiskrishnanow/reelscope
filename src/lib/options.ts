@@ -67,7 +67,7 @@ export function defaultOptions(): AnalysisOptions {
       translation: 'en',
       report: 'en',
     },
-    analysis: { mode: 'full', modules: [...SECTION_ORDER], competitor: false },
+    analysis: { mode: 'full', modules: [...SECTION_ORDER], competitor: false, transcribe: true },
     output: {
       detail: 'detailed',
       transcript: { timestamps: true, highlightFillers: true, languageTags: true },

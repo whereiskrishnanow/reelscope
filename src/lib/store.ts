@@ -5,7 +5,6 @@ import { defaultOptions, mergeOptions } from './options';
 export interface Prefs {
   theme: 'light' | 'dark' | 'system';
   motion: 'system' | 'reduce';
-  demoMode: boolean;
   name: string;
   defaults: AnalysisOptions;
 }
@@ -19,7 +18,7 @@ interface State {
 const KEY = 'reelscope:v1';
 
 function defaultPrefs(): Prefs {
-  return { theme: 'light', motion: 'system', demoMode: true, name: '', defaults: defaultOptions() };
+  return { theme: 'light', motion: 'system', name: '', defaults: defaultOptions() };
 }
 
 function load(): State {
@@ -28,7 +27,10 @@ function load(): State {
     if (raw && Array.isArray(raw.reports)) {
       const prefs = { ...defaultPrefs(), ...raw.prefs };
       prefs.defaults = mergeOptions(defaultOptions(), raw.prefs?.defaults);
-      const reports: Report[] = raw.reports.map((r: Report) => ({
+      const reports: Report[] = raw.reports
+        // Older builds analysed a bundled clip for platform links; those reports were never about the user's Reel.
+        .filter((r: Report & { source: { demoClip?: string } }) => !(r.source.kind === 'url' && r.source.demoClip))
+        .map((r: Report) => ({
         ...r,
         options: mergeOptions(defaultOptions(), r.options),
         // A reload interrupts any in-flight job.
@@ -72,12 +74,12 @@ export const store = {
   get: () => state,
   subscribe,
   addReport(r: Report) {
-    set({ ...state, reports: [r, ...state.reports] });
+    set({ ...state, reports: [{ ...r, updatedAt: Date.now() }, ...state.reports] });
   },
   updateReport(id: string, patch: Partial<Report> | ((r: Report) => Partial<Report>)) {
     set({
       ...state,
-      reports: state.reports.map((r) => (r.id === id ? { ...r, ...(typeof patch === 'function' ? patch(r) : patch) } : r)),
+      reports: state.reports.map((r) => (r.id === id ? { ...r, ...(typeof patch === 'function' ? patch(r) : patch), updatedAt: Date.now() } : r)),
     });
   },
   deleteReport(id: string) {
@@ -88,6 +90,19 @@ export const store = {
   },
   markSeeded(reports: Report[]) {
     set({ ...state, seeded: true, reports: [...state.reports, ...reports] });
+  },
+  /** Merge reports pulled from the cloud; the newer copy of each report wins. */
+  mergeRemote(remote: Report[]) {
+    const byId = new Map(state.reports.map((r) => [r.id, r]));
+    let changed = false;
+    for (const r of remote) {
+      const local = byId.get(r.id);
+      if (!local || (r.updatedAt ?? 0) > (local.updatedAt ?? 0)) {
+        byId.set(r.id, { ...r, options: mergeOptions(defaultOptions(), r.options) });
+        changed = true;
+      }
+    }
+    if (changed) set({ ...state, reports: [...byId.values()].sort((a, b) => b.createdAt - a.createdAt) });
   },
   clearAll() {
     set({ ...state, reports: [], seeded: true });

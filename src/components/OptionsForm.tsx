@@ -109,6 +109,7 @@ export function OptionsForm({ value, onChange, idBase = 'opts' }: { value: Analy
                 </div>
               )}
               <Switch checked={lang.codeSwitching} onChange={(codeSwitching) => setLang({ codeSwitching })} label="Detect mixed languages" hint="Tags each line when speakers switch, e.g. Hinglish." />
+              <Switch checked={an.transcribe} onChange={(transcribe) => setAn({ transcribe })} label="Transcribe speech" hint="Runs on your device. The first time downloads a ~75 MB speech model." />
             </div>
             <div className="opt-group">
               <h3>Transcript & translation</h3>

@@ -633,7 +633,7 @@ export function analyse(report: Report): AnalysisResult | null {
   const dedup = moments.filter((m, i) => i === 0 || Math.abs(m.t - moments[i - 1].t) > 0.3 || m.label !== moments[i - 1].label);
 
   // ---------------- HOOKS / LANGUAGE ----------------
-  const sample = report.source.kind === 'sample' ? SAMPLE_META[report.source.sampleId] : report.source.kind === 'url' && report.source.demoClip ? SAMPLE_META[report.source.demoClip] : undefined;
+  const sample = report.source.kind === 'sample' ? SAMPLE_META[report.source.sampleId] : undefined;
   const hooks = has.has('hook') || has.has('script')
     ? generateHooks({ title: report.title, topic: sample?.topic ?? topicFrom(report.title), benefit: sample?.benefit, transcript: tr, options: o, duration: D })
     : [];
