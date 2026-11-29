@@ -2,10 +2,10 @@ import { store, uid } from './store';
 import { videoStore } from './idb';
 import { extractSignals } from './engine/signals';
 import { buildSampleReports, sampleTranscript, sampleVideoUrl } from './samples';
-import type { AnalysisOptions, Report } from './types';
+import type { ActualMetrics, AnalysisOptions, Report } from './types';
 import { cleanTitle } from './format';
 import { decodeTo16k, toTranscript, transcribe } from './engine/stt';
-import { captionTitle, downloadReel, reelStats, type IgReel } from './instagram';
+import { captionTitle, downloadReel, lookupReel, reelStats, type IgLookup, type IgReel } from './instagram';
 
 export const STEPS = ['Reading video', 'Scanning frames and cuts', 'Measuring audio', 'Transcribing speech', 'Scoring and writing recommendations'];
 
@@ -94,18 +94,19 @@ async function process(id: string, src: Blob | string, transcriptFrom?: string) 
   }
 }
 
-export async function analyzeFile(file: File, options: AnalysisOptions): Promise<string> {
+export async function analyzeFile(file: File, options: AnalysisOptions, extra?: { title?: string; actual?: ActualMetrics; competitor?: boolean }): Promise<string> {
   const id = uid();
   const report: Report = {
     id,
-    title: options.output.topic.trim() || cleanTitle(file.name),
+    title: options.output.topic.trim() || extra?.title || cleanTitle(file.name),
     createdAt: Date.now(),
     source: { kind: 'upload', fileName: file.name, size: file.size },
     status: 'processing',
     progress: { step: 0, pct: 0 },
-    options,
+    options: extra?.competitor ? { ...options, analysis: { ...options.analysis, competitor: true } } : options,
     hasBlob: true,
     transcript: null,
+    ...(extra?.actual ? { actual: extra.actual } : {}),
   };
   store.addReport(report);
   try {
@@ -150,17 +151,16 @@ export async function analyzeUrl(url: string, options: AnalysisOptions): Promise
   return { id };
 }
 
-/** Analyze one of the connected account's Reels: download via the Edge Function, pull real stats, then run the engine. */
+/** Analyze one of the connected account's own Reels: video + full insights. */
 export function analyzeInstagram(reel: IgReel, username: string, options: AnalysisOptions): string {
-  const existing = store.get().reports.find((r) => r.source.kind === 'instagram' && r.source.mediaId === reel.id && r.status !== 'error');
-  if (existing) return existing.id;
+  const existing = findExisting(reel.id);
+  if (existing) return existing;
   const id = uid();
-  const date = reel.timestamp ? new Date(reel.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
   store.addReport({
     id,
-    title: options.output.topic.trim() || captionTitle(reel.caption) || `@${username} · ${date}`,
+    title: titleFor(reel, username, options),
     createdAt: Date.now(),
-    source: { kind: 'instagram', mediaId: reel.id, permalink: reel.permalink, username, postedAt: reel.timestamp },
+    source: { kind: 'instagram', mediaId: reel.id, permalink: reel.permalink, username, postedAt: reel.timestamp, owned: true, shortcode: reel.shortcode },
     status: 'processing',
     progress: { step: 0, pct: 0, note: 'Downloading from Instagram' },
     options,
@@ -168,14 +168,59 @@ export function analyzeInstagram(reel: IgReel, username: string, options: Analys
     hasBlob: true,
     transcript: null,
   });
-  void fetchAndProcess(id, reel.id);
+  void fetchAndProcess(id, { mediaId: reel.id }, () => reelStats(reel.id));
   return id;
 }
 
-async function fetchAndProcess(id: string, mediaId: string) {
+/** Analyze any Business/Creator account's Reel found by link (Business Discovery). */
+export function analyzeDiscovered(found: IgLookup, options: AnalysisOptions): string {
+  const { reel, account } = found;
+  if (found.own) return analyzeInstagram(reel, account.username, options);
+  const existing = findExisting(reel.id);
+  if (existing) return existing;
+  const id = uid();
+  store.addReport({
+    id,
+    title: titleFor(reel, account.username, options),
+    createdAt: Date.now(),
+    source: { kind: 'instagram', mediaId: reel.id, permalink: reel.permalink, username: account.username, postedAt: reel.timestamp, owned: false, shortcode: reel.shortcode },
+    status: 'processing',
+    progress: { step: 0, pct: 0, note: 'Downloading from Instagram' },
+    options: { ...options, analysis: { ...options.analysis, competitor: true } },
+    thumb: reel.thumbnail ?? undefined,
+    hasBlob: true,
+    transcript: null,
+    actual: publicStats(found),
+  });
+  void fetchAndProcess(id, { mediaUrl: reel.mediaUrl! }, null);
+  return id;
+}
+
+export function publicStats(found: IgLookup): ActualMetrics {
+  return {
+    source: 'instagram-public',
+    fetchedAt: Date.now(),
+    views: found.reel.views ?? undefined,
+    likes: found.reel.likes ?? undefined,
+    comments: found.reel.comments ?? undefined,
+    followers: found.account.followers ?? undefined,
+    benchmark: found.benchmarks ?? undefined,
+  };
+}
+
+function findExisting(mediaId: string) {
+  return store.get().reports.find((r) => r.source.kind === 'instagram' && r.source.mediaId === mediaId && r.status !== 'error')?.id;
+}
+
+function titleFor(reel: IgReel, username: string, options: AnalysisOptions) {
+  const date = reel.timestamp ? new Date(reel.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+  return options.output.topic.trim() || captionTitle(reel.caption) || `@${username} · ${date}`;
+}
+
+async function fetchAndProcess(id: string, src: { mediaId: string } | { mediaUrl: string }, getStats: (() => Promise<ActualMetrics>) | null) {
   try {
-    const stats = reelStats(mediaId).catch(() => null);
-    const blob = await downloadReel(mediaId, (pct) => setProgress(id, 0, pct * 0.9, `Downloading from Instagram · ${Math.round(pct * 100)}%`));
+    const stats = getStats ? getStats().catch(() => null) : Promise.resolve(null);
+    const blob = await downloadReel(src, (pct) => setProgress(id, 0, pct * 0.9, `Downloading from Instagram · ${Math.round(pct * 100)}%`));
     await videoStore.put(id, blob).catch(() => store.updateReport(id, { hasBlob: false }));
     await process(id, blob);
     const actual = await stats;
@@ -185,11 +230,17 @@ async function fetchAndProcess(id: string, mediaId: string) {
   }
 }
 
+/** Re-fetch stats: own Reels → insights; other accounts → public counts + benchmarks. */
 export async function refreshInstagramStats(id: string) {
   const r = store.get().reports.find((x) => x.id === id);
   if (!r || r.source.kind !== 'instagram') return;
-  const actual = await reelStats(r.source.mediaId, r.signals?.duration);
-  store.updateReport(id, { actual });
+  if (r.source.owned !== false) {
+    store.updateReport(id, { actual: await reelStats(r.source.mediaId, r.signals?.duration) });
+    return;
+  }
+  if (!r.source.shortcode) return;
+  const found = await lookupReel(r.source.username, r.source.shortcode);
+  store.updateReport(id, { actual: publicStats(found) });
 }
 
 export async function retry(id: string) {
@@ -199,7 +250,18 @@ export async function retry(id: string) {
   if (r.source.kind === 'sample') return process(id, sampleVideoUrl(r.source.sampleId), r.source.sampleId);
   if (r.source.kind === 'instagram') {
     const blob = await videoStore.get(id).catch(() => undefined);
-    return blob ? process(id, blob) : fetchAndProcess(id, r.source.mediaId);
+    if (blob) return process(id, blob);
+    const ig = r.source;
+    if (ig.owned !== false) return fetchAndProcess(id, { mediaId: ig.mediaId }, () => reelStats(ig.mediaId));
+    try {
+      const found = await lookupReel(ig.username, ig.shortcode ?? '');
+      if (!found.reel.mediaUrl) throw new Error('Instagram no longer shares the video for this Reel. Upload the file to re-analyze it.');
+      store.updateReport(id, { actual: publicStats(found) });
+      return fetchAndProcess(id, { mediaUrl: found.reel.mediaUrl }, null);
+    } catch (e) {
+      store.updateReport(id, { status: 'error', error: e instanceof Error ? e.message : 'Couldn’t get this Reel from Instagram.' });
+      return;
+    }
   }
   const blob = await videoStore.get(id).catch(() => undefined);
   if (!blob) {

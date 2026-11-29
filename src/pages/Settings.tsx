@@ -146,7 +146,7 @@ function InstagramSettings() {
     return (
       <div className="stack gap-12">
         <p className="muted small">
-          Connected as <strong>@{ig.username}</strong>. ReelScope reads your Reels and their insights; the access token stays on the server.
+          Connected as <strong>@{ig.username}</strong>. Paste any Business or Creator Reel link on the home page to analyze it. The access token stays on the server.
         </p>
         <div className="row-wrap">
           <Link to="/instagram" className="btn btn-secondary btn-sm">Open your Reels</Link>
@@ -159,7 +159,7 @@ function InstagramSettings() {
   if (ig.status === 'disconnected')
     return (
       <div className="stack gap-12">
-        <p className="muted small">Connect a Business or Creator account to analyze your Reels straight from Instagram, with real views, saves and watch time.</p>
+        <p className="muted small">Sign in with Facebook (your Instagram Business or Creator account must be linked to a Facebook Page). You can then analyze any professional account’s Reel from its link, and your own Reels with saves and watch time.</p>
         <button className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }} onClick={connectInstagram}>
           Connect Instagram
         </button>

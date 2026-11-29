@@ -725,3 +725,7 @@ button.ig-card:hover { border-color: var(--border-strong); }
 .stat-strip b { color: var(--text); font-variant-numeric: tabular-nums; }
 .ig-stats { gap: 4px 10px; flex-wrap: wrap; }
 .ig-stats > span { white-space: nowrap; }
+.at-input { position: relative; }
+.at-input > span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-weight: 600; pointer-events: none; }
+.at-input .input { padding-left: 28px; }
+.metric-grid.compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 104px), 1fr)); }

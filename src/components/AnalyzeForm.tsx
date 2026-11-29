@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } fr
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Film, Info, SlidersHorizontal, Upload, X } from 'lucide-react';
 import { store, usePrefs } from '../lib/store';
-import { analyzeFile, analyzeInstagram, analyzeUrl, classifyUrl } from '../lib/jobs';
-import { connectInstagram, findReelByShortcode, shortcodeFromUrl, useInstagram } from '../lib/instagram';
+import { analyzeDiscovered, analyzeFile, analyzeUrl, classifyUrl, publicStats } from '../lib/jobs';
+import { captionTitle, connectInstagram, lookupReel, parseInstagramLink, useInstagram, type IgLookup } from '../lib/instagram';
+import { NoVideoPanel } from './NoVideoPanel';
 import { optionsSummary } from '../lib/options';
 import { fmtBytes, fmtTime } from '../lib/format';
 import type { AnalysisOptions } from '../lib/types';
@@ -21,6 +22,8 @@ export function AnalyzeForm() {
   const [preview, setPreview] = useState<string | null>(null);
   const [dur, setDur] = useState<number | null>(null);
   const [url, setUrl] = useState('');
+  const [igUser, setIgUser] = useState('');
+  const [noVideo, setNoVideo] = useState<IgLookup | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
@@ -29,6 +32,7 @@ export function AnalyzeForm() {
   const inputRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
   const urlId = useId();
+  const userId = useId();
   const errId = useId();
 
   useEffect(() => {
@@ -50,13 +54,17 @@ export function AnalyzeForm() {
 
   const urlInfo = url.trim() ? classifyUrl(url) : null;
   const platformLink = urlInfo?.ok && !urlInfo.direct ? urlInfo.platform : null;
+  const igLink = platformLink === 'Instagram' ? parseInstagramLink(url) : null;
+  const needsUser = !!igLink && !igLink.username && ig.status === 'connected';
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     setError(null);
     if (file) {
       setBusy(true);
-      const id = await analyzeFile(file, options);
+      // A Reel whose video Instagram withholds: keep its public stats on the uploaded file's report.
+      const extra = noVideo ? { title: captionTitle(noVideo.reel.caption) || undefined, actual: publicStats(noVideo), competitor: !noVideo.own } : undefined;
+      const id = await analyzeFile(file, options, extra);
       setBusy(false);
       nav(`/report/${id}`);
       return;
@@ -66,16 +74,17 @@ export function AnalyzeForm() {
       return;
     }
     if (platformLink === 'Instagram' && ig.status === 'connected') {
-      const code = shortcodeFromUrl(url);
-      if (!code) return setError('That Instagram link doesn’t point to a Reel.');
+      if (!igLink) return setError('That Instagram link doesn’t point to a Reel.');
+      const username = (igLink.username ?? igUser).trim().replace(/^@/, '');
+      if (!username) return setError('Add the account that posted this Reel, e.g. @natgeo.');
       setBusy(true);
       try {
-        const reel = await findReelByShortcode(code);
-        if (!reel) {
-          setError(`That Reel isn’t on @${ig.username}. Instagram only shares Reels from the account you connected, so save it in the app (⋯ → Download) and upload it instead.`);
+        const found = await lookupReel(username, igLink.shortcode);
+        if (!found.reel.hasVideo) {
+          setNoVideo(found);
           return;
         }
-        nav(`/report/${analyzeInstagram(reel, ig.username, options)}`);
+        nav(`/report/${analyzeDiscovered(found, options)}`);
       } catch (err) {
         setError((err as Error).message);
       } finally {
@@ -132,7 +141,13 @@ export function AnalyzeForm() {
             <X size={18} />
           </button>
         </div>
-      ) : (
+      ) : null}
+      {file && noVideo && (
+        <p className="xsmall subtle" style={{ marginTop: 8 }}>
+          Public stats from @{noVideo.account.username}’s Reel will be added to this report.
+        </p>
+      )}
+      {!file && (
         <button type="button" className="upload-zone" onClick={() => inputRef.current?.click()}>
           <span className="dz-icon" aria-hidden="true">
             <Upload size={22} />
@@ -173,19 +188,48 @@ export function AnalyzeForm() {
             onChange={(e) => {
               setUrl(e.target.value);
               setError(null);
+              setNoVideo(null);
             }}
             onFocus={(e) => setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300)}
             aria-invalid={!!error}
             aria-describedby={error ? errId : platformLink ? `${urlId}-note` : undefined}
           />
-          {platformLink && !error && (
+          {needsUser && (
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor={userId}>Whose Reel is this?</label>
+              <div className="at-input">
+                <span aria-hidden="true">@</span>
+                <input
+                  id={userId}
+                  className="input"
+                  value={igUser}
+                  onChange={(e) => {
+                    setIgUser(e.target.value.replace(/^@/, ''));
+                    setError(null);
+                  }}
+                  placeholder="username"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                />
+              </div>
+              <span className="hint">Share links don’t include the account, so Instagram needs it to find the Reel.</span>
+            </div>
+          )}
+          {noVideo && !error && <NoVideoPanel found={noVideo} onUpload={() => inputRef.current?.click()} />}
+          {platformLink && !error && !noVideo && (
             <div className="callout" id={`${urlId}-note`} style={{ marginTop: 10 }}>
               <Info size={16} aria-hidden="true" />
               {platformLink === 'Instagram' && ig.status === 'connected' ? (
-                <span>We’ll find this Reel on <strong>@{ig.username}</strong> and pull its real stats.</span>
+                <span>
+                  {igLink?.username && igLink.username.toLowerCase() === ig.username.toLowerCase()
+                    ? <>Your Reel: we’ll pull its full insights from <strong>@{ig.username}</strong>.</>
+                    : <>Works for Reels from Business and Creator accounts. You’ll get the video analysis plus public views, likes and comments.</>}
+                </span>
               ) : platformLink === 'Instagram' && ig.status === 'disconnected' ? (
                 <span className="stack gap-8">
-                  <span>Instagram only shares Reels from accounts you connect. Connect yours to analyze from a link, or save the Reel and upload it.</span>
+                  <span>Connect Instagram once to analyze any Business or Creator account’s Reel from its link. Or save the Reel and upload it.</span>
                   <button type="button" className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start' }} onClick={connectInstagram}>
                     Connect Instagram
                   </button>
@@ -208,7 +252,7 @@ export function AnalyzeForm() {
       )}
 
       <button type="submit" className="btn btn-primary btn-lg btn-block" style={{ marginTop: 14 }} disabled={busy} aria-busy={busy}>
-        {busy ? 'Starting…' : 'Analyze'}
+        {busy ? (igLink && ig.status === 'connected' && !file ? 'Finding the Reel…' : 'Starting…') : 'Analyze'}
         {!busy && <ArrowRight size={18} aria-hidden="true" />}
       </button>
 

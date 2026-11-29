@@ -15,6 +15,7 @@ import { MiniPlayer, PlayerProvider, VideoPanel } from './player';
 import { Fixes, Hooks, Strengths } from './Overview';
 import { AnalysisTab } from './AnalysisTab';
 import { sourceLabel, Thumb } from '../../components/ReelRow';
+import { vsMedian } from '../../components/NoVideoPanel';
 
 export default function ReportPage() {
   const { id } = useParams();
@@ -246,7 +247,9 @@ function ReportView({ r }: { r: Report }) {
 }
 
 function ScoreCard({ r, res }: { r: Report; res: AnalysisResult }) {
-  const a = r.actual?.source === 'instagram' ? r.actual : null;
+  const a = r.actual?.source === 'instagram' || r.actual?.source === 'instagram-public' ? r.actual : null;
+  const who = r.source.kind === 'instagram' ? `@${r.source.username}` : 'the creator';
+  const viewsVs = a?.source === 'instagram-public' ? vsMedian(a.views, a.benchmark?.medianViews) : null;
   const partial = Object.values(res.sections).some((s) => !s.included);
   const label = partial ? 'Score for selected areas' : 'Reel score';
   return (
@@ -261,11 +264,13 @@ function ScoreCard({ r, res }: { r: Report; res: AnalysisResult }) {
       </div>
       {a && (a.views != null || a.saves != null) && (
         <div className="stat-strip" aria-label="Real stats from Instagram">
-          {a.views != null && <span><b>{fmtNum(a.views)}</b> views</span>}
+          {a.views != null && <span><b>{fmtNum(a.views)}</b> views{viewsVs ? ` (${viewsVs.replace('their', `${who}’s`)})` : ''}</span>}
           {a.avgWatchSec != null && <span><b>{a.avgWatchSec.toFixed(1)}s</b> avg watch</span>}
           {a.saves != null && <span><b>{fmtNum(a.saves)}</b> saves</span>}
           {a.shares != null && <span><b>{fmtNum(a.shares)}</b> shares</span>}
-          <span className="subtle">from Instagram</span>
+          {a.source === 'instagram-public' && a.likes != null && <span><b>{fmtNum(a.likes)}</b> likes</span>}
+          {a.source === 'instagram-public' && a.comments != null && <span><b>{fmtNum(a.comments)}</b> comments</span>}
+          <span className="subtle">{a.source === 'instagram-public' ? 'public stats from Instagram' : 'from Instagram'}</span>
         </div>
       )}
     </section>

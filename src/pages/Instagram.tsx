@@ -19,7 +19,7 @@ export default function InstagramPage() {
       <div className="page-head">
         <div className="titles">
           <h1>Your Instagram Reels</h1>
-          <p className="muted">Pick a Reel to analyze. Real views, saves and watch time come straight from Instagram.</p>
+          <p className="muted">Pick one of your Reels to analyze with its real insights. To analyze someone else’s Reel, paste its link on the home page.</p>
         </div>
         {ig.status === 'connected' && <AccountChip username={ig.username} />}
       </div>
@@ -67,7 +67,7 @@ export function ConnectCard({ compact }: { compact?: boolean }) {
       case 'error':
         return { title: 'Couldn’t connect Instagram', text: ig.message };
       default:
-        return { title: 'Connect your Instagram', text: 'Works with Business and Creator accounts. You’ll approve access on instagram.com; ReelScope only reads your Reels and their insights, and you can disconnect any time.' };
+        return { title: 'Connect Instagram', text: 'Sign in with Facebook and choose the Page linked to your Instagram Business or Creator account. Then you can analyze your own Reels (with saves and watch time) and any Business or Creator account’s Reel from its link. ReelScope only reads data, and you can disconnect any time.' };
     }
   })();
   const canConnect = ig.status === 'disconnected';

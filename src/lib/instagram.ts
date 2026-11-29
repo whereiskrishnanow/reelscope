@@ -3,7 +3,9 @@ import { accessToken, anonKey, functionsUrl, supabase } from './cloud';
 import type { ActualMetrics } from './types';
 
 /**
- * Instagram API with Instagram Login, via the `instagram` Supabase Edge Function.
+ * Instagram API with Facebook Login, via the `instagram` Supabase Edge Function.
+ * - Your own Reels: video + full insights.
+ * - Any Business/Creator account's Reel by link: video (when Instagram shares it) + public counts.
  * The app secret and access tokens never reach the browser.
  */
 
@@ -16,13 +18,35 @@ export interface IgReel {
   timestamp: string;
   likes: number | null;
   comments: number | null;
+  views?: number | null;
+}
+
+export interface IgAccount {
+  username: string;
+  name: string | null;
+  followers: number | null;
+  mediaCount: number | null;
+}
+
+export interface IgBenchmarks {
+  sample: number;
+  medianViews: number | null;
+  medianLikes: number | null;
+  medianComments: number | null;
+}
+
+export interface IgLookup {
+  own: boolean;
+  account: IgAccount;
+  benchmarks: IgBenchmarks | null;
+  reel: IgReel & { hasVideo: boolean; mediaUrl?: string | null };
 }
 
 export type IgState =
   | { status: 'unavailable' } // Supabase not configured in this build
   | { status: 'checking' }
   | { status: 'not-configured'; message: string } // function missing or app id/secret not set
-  | { status: 'disconnected'; appId: string }
+  | { status: 'disconnected'; appId: string; configId: string | null; scopes: string[] }
   | { status: 'connecting' }
   | { status: 'connected'; username: string; appId: string }
   | { status: 'error'; message: string };
@@ -65,10 +89,7 @@ async function call(action: string, body: Record<string, unknown> = {}, signal?:
   }
   if (!res.ok) {
     const j = await res.json().catch(() => ({}));
-    if (j.reconnect) {
-      const appId = state.status === 'connected' ? state.appId : '';
-      set(appId ? { status: 'disconnected', appId } : { status: 'checking' });
-    }
+    if (j.reconnect) void refreshInstagram(true);
     throw new IgClientError(res.status, j.error ?? `Instagram service error (${res.status}).`);
   }
   return res;
@@ -84,11 +105,11 @@ export function refreshInstagram(force = false): Promise<void> {
   checked = (async () => {
     if (state.status !== 'connected') set({ status: 'checking' });
     try {
-      const cfg = await callJson<{ appId: string | null; redirectUris: string[] }>('config');
+      const cfg = await callJson<{ appId: string | null; configId: string | null; scopes: string[]; redirectUris: string[] }>('config');
       if (!cfg.appId) return set({ status: 'not-configured', message: 'The Instagram app ID isn’t set on the server yet.' });
       if (!cfg.redirectUris.includes(REDIRECT_URI())) return set({ status: 'not-configured', message: `This address (${REDIRECT_URI()}) isn’t an allowed Instagram redirect.` });
       const st = await callJson<{ connected: boolean; username?: string }>('status');
-      set(st.connected ? { status: 'connected', username: st.username!, appId: cfg.appId } : { status: 'disconnected', appId: cfg.appId });
+      set(st.connected ? { status: 'connected', username: st.username!, appId: cfg.appId } : { status: 'disconnected', appId: cfg.appId, configId: cfg.configId, scopes: cfg.scopes });
     } catch (e) {
       const err = e as IgClientError;
       if (err.status === 404) set({ status: 'not-configured', message: 'The Instagram service isn’t deployed yet.' });
@@ -99,24 +120,23 @@ export function refreshInstagram(force = false): Promise<void> {
   return checked;
 }
 
-/** Send the user to Instagram to approve access. */
+/** Send the user to Facebook Login to approve access to their Instagram professional account. */
 export function connectInstagram() {
-  if (state.status !== 'disconnected' && state.status !== 'error') return;
-  const appId = state.status === 'disconnected' ? state.appId : '';
-  if (!appId) return void refreshInstagram(true);
+  if (state.status !== 'disconnected') return void refreshInstagram(true);
   const nonce = crypto.getRandomValues(new Uint32Array(4)).join('-');
   sessionStorage.setItem('ig_oauth_state', nonce);
-  const u = new URL('https://www.instagram.com/oauth/authorize');
-  u.searchParams.set('client_id', appId);
+  const u = new URL('https://www.facebook.com/v27.0/dialog/oauth');
+  u.searchParams.set('client_id', state.appId);
   u.searchParams.set('redirect_uri', REDIRECT_URI());
   u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', 'instagram_business_basic,instagram_business_manage_insights');
   u.searchParams.set('state', nonce);
-  u.searchParams.set('enable_fb_login', 'false');
+  // Facebook Login for Business apps use a configuration id; classic apps use scopes.
+  if (state.configId) u.searchParams.set('config_id', state.configId);
+  else u.searchParams.set('scope', state.scopes.join(','));
   location.assign(u.toString());
 }
 
-/** Handle Instagram's redirect (…/?code=XYZ&state=…#_). */
+/** Handle the OAuth redirect (…/?code=XYZ&state=…#_=_). */
 export async function handleInstagramCallback(): Promise<void> {
   const q = new URLSearchParams(location.search);
   const code = q.get('code');
@@ -127,7 +147,7 @@ export async function handleInstagramCallback(): Promise<void> {
   // Drop ?code=… from the address bar; main.tsx already routed to #/instagram.
   history.replaceState(null, '', `${location.pathname}#/instagram`);
   if (err) {
-    set({ status: 'error', message: q.get('error_reason') === 'user_denied' ? 'You cancelled the Instagram connection.' : `Instagram said: ${q.get('error_description') ?? err}` });
+    set({ status: 'error', message: q.get('error_reason') === 'user_denied' ? 'You cancelled the Instagram connection.' : `Facebook said: ${q.get('error_description') ?? err}` });
     return;
   }
   if (!expected || q.get('state') !== expected) {
@@ -136,7 +156,7 @@ export async function handleInstagramCallback(): Promise<void> {
   }
   set({ status: 'connecting' });
   try {
-    const r = await callJson<{ username: string }>('exchange', { code: code!.replace(/#_$/, ''), redirectUri: REDIRECT_URI() });
+    const r = await callJson<{ username: string }>('exchange', { code: code!.replace(/#_=?_?$/, ''), redirectUri: REDIRECT_URI() });
     const cfg = await callJson<{ appId: string }>('config');
     set({ status: 'connected', username: r.username, appId: cfg.appId });
     checked = Promise.resolve();
@@ -152,16 +172,15 @@ export async function disconnectInstagram() {
 
 export const listReels = (after?: string | null) => callJson<{ items: IgReel[]; after: string | null }>('media', after ? { after } : {});
 
-export async function findReelByShortcode(code: string, maxPages = 8): Promise<IgReel | null> {
-  let after: string | null = null;
-  for (let i = 0; i < maxPages; i++) {
-    const page = await listReels(after);
-    const hit = page.items.find((x) => x.shortcode === code);
-    if (hit) return hit;
-    if (!page.after) return null;
-    after = page.after;
-  }
-  return null;
+/** Look up any Reel by account + shortcode (own Reels resolve to the richer own-media path). */
+export const lookupReel = (username: string, shortcode: string) => callJson<IgLookup>('lookup', { username, shortcode });
+
+/** Reads `instagram.com/{user}/reel/{code}` and `instagram.com/reel/{code}` style links. */
+export function parseInstagramLink(raw: string): { username: string | null; shortcode: string } | null {
+  const m = raw.match(/instagram\.com\/(?:([\w.]+)\/)?(?:reel|reels|p|tv)\/([\w-]+)/i);
+  if (!m) return null;
+  const user = m[1] && !['reel', 'reels', 'p', 'tv', 'stories', 'explore'].includes(m[1].toLowerCase()) ? m[1] : null;
+  return { username: user, shortcode: m[2] };
 }
 
 export async function reelStats(mediaId: string, durationSec?: number): Promise<ActualMetrics> {
@@ -182,9 +201,9 @@ export async function reelStats(mediaId: string, durationSec?: number): Promise<
   };
 }
 
-/** Download the Reel's video through the Edge Function, reporting progress 0–1. */
-export async function downloadReel(mediaId: string, onProgress: (pct: number) => void): Promise<Blob> {
-  const res = await call('video', { mediaId });
+/** Download a Reel's video through the Edge Function (own: by id; discovered: by CDN url), reporting progress 0–1. */
+export async function downloadReel(src: { mediaId: string } | { mediaUrl: string }, onProgress: (pct: number) => void): Promise<Blob> {
+  const res = await call('video', src);
   const total = Number(res.headers.get('content-length')) || 0;
   if (!res.body) return res.blob();
   const reader = res.body.getReader();
@@ -204,9 +223,4 @@ export function captionTitle(caption: string): string {
   const first = caption.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
   const clean = first.replace(/#[\p{L}\p{N}_]+/gu, '').replace(/\s+/g, ' ').trim();
   return clean.length > 60 ? `${clean.slice(0, 57).trimEnd()}…` : clean;
-}
-
-export function shortcodeFromUrl(raw: string): string | null {
-  const m = raw.match(/instagram\.com\/(?:[\w.]+\/)?(?:reel|reels|p|tv)\/([\w-]+)/i);
-  return m ? m[1] : null;
 }

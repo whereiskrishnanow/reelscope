@@ -77,7 +77,9 @@ export interface Transcript {
 }
 
 export interface ActualMetrics {
-  source?: 'manual' | 'instagram';
+  source?: 'manual' | 'instagram' | 'instagram-public';
+  followers?: number;
+  benchmark?: { sample: number; medianViews: number | null; medianLikes: number | null; medianComments: number | null };
   fetchedAt?: number;
   reach?: number;
   skipRate?: number;
@@ -93,7 +95,7 @@ export interface ActualMetrics {
 export type ReportSource =
   | { kind: 'upload'; fileName: string; size: number }
   | { kind: 'url'; url: string; platform: string }
-  | { kind: 'instagram'; mediaId: string; permalink: string; username: string; postedAt: string }
+  | { kind: 'instagram'; mediaId: string; permalink: string; username: string; postedAt: string; owned?: boolean; shortcode?: string | null }
   | { kind: 'sample'; sampleId: string };
 
 export interface Report {

@@ -6,6 +6,7 @@ import { store } from '../../lib/store';
 import { fmtDate, fmtNum } from '../../lib/format';
 import { refreshInstagramStats } from '../../lib/jobs';
 import { RefreshCw } from 'lucide-react';
+import { vsMedian } from '../../components/NoVideoPanel';
 import { Accordion, ScorePill, StatusIcon, TimeChip } from '../../components/ui';
 import { LoudnessChart, RetentionChart, ShotStrip } from '../../components/charts';
 import { usePlayer } from './player';
@@ -170,7 +171,9 @@ const FIELDS: { key: NumKey; label: string }[] = [
 
 function ActualMetricsForm({ r, res }: { r: Report; res: AnalysisResult }) {
   const a = r.actual ?? {};
-  const fromIg = a.source === 'instagram';
+  const fromIg = a.source === 'instagram' || a.source === 'instagram-public';
+  const isPublic = a.source === 'instagram-public';
+  const bm = a.benchmark;
   const [editing, setEditing] = useState(!r.actual && r.source.kind !== 'instagram');
   const [refreshing, setRefreshing] = useState(false);
   const [igError, setIgError] = useState<string | null>(null);
@@ -195,7 +198,7 @@ function ActualMetricsForm({ r, res }: { r: Report; res: AnalysisResult }) {
     <div className="card" style={{ padding: 14, marginBottom: 12, boxShadow: 'none', background: 'var(--surface-2)' }}>
       <div className="row" style={{ marginBottom: 8 }}>
         <h4 style={{ flex: 1, fontWeight: 600, fontSize: '0.9375rem' }}>
-          {fromIg ? 'Real stats from Instagram' : 'Actual performance'}
+          {isPublic ? `Public stats for @${r.source.kind === 'instagram' ? r.source.username : ''}` : fromIg ? 'Real stats from Instagram' : 'Actual performance'}
           {fromIg && a.fetchedAt && <span className="xsmall subtle" style={{ display: 'block', fontWeight: 400 }}>Updated {fmtDate(a.fetchedAt)} · Instagram can lag up to 48h</span>}
         </h4>
         {r.source.kind === 'instagram' ? (
@@ -215,7 +218,7 @@ function ActualMetricsForm({ r, res }: { r: Report; res: AnalysisResult }) {
               }
             }}
           >
-            <RefreshCw size={14} aria-hidden="true" className={refreshing ? 'spin' : undefined} /> {a.source === 'instagram' ? 'Refresh' : 'Get stats'}
+            <RefreshCw size={14} aria-hidden="true" className={refreshing ? 'spin' : undefined} /> {fromIg ? 'Refresh' : 'Get stats'}
           </button>
         ) : (
           !editing && (
@@ -226,6 +229,9 @@ function ActualMetricsForm({ r, res }: { r: Report; res: AnalysisResult }) {
         )}
       </div>
       {igError && <p className="error-text" role="alert" style={{ marginBottom: 8 }}>{igError}</p>}
+      {isPublic && bm && bm.sample > 0 && (
+        <p className="xsmall subtle" style={{ marginBottom: 8 }}>“Their usual” = median of the account’s {bm.sample} most recent other Reels. Saves, shares and watch time are private to the account owner.</p>
+      )}
       {editing ? (
         <form
           onSubmit={(e) => {
@@ -253,8 +259,12 @@ function ActualMetricsForm({ r, res }: { r: Report; res: AnalysisResult }) {
         </form>
       ) : (
         <div className="metric-grid" style={{ margin: 0 }}>
-          {a.views != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Views</div><div className="v">{fmtNum(a.views)}</div></div>}
+          {a.views != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Views</div><div className="v">{fmtNum(a.views)}</div>{isPublic && vsMedian(a.views, bm?.medianViews) && <div className="xsmall subtle">{vsMedian(a.views, bm?.medianViews)}</div>}</div>}
           {a.reach != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Accounts reached</div><div className="v">{fmtNum(a.reach)}</div></div>}
+          {isPublic && a.likes != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Likes</div><div className="v">{fmtNum(a.likes)}</div>{vsMedian(a.likes, bm?.medianLikes) && <div className="xsmall subtle">{vsMedian(a.likes, bm?.medianLikes)}</div>}</div>}
+          {isPublic && a.comments != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Comments</div><div className="v">{fmtNum(a.comments)}</div>{vsMedian(a.comments, bm?.medianComments) && <div className="xsmall subtle">{vsMedian(a.comments, bm?.medianComments)}</div>}</div>}
+          {isPublic && a.followers != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Followers</div><div className="v">{fmtNum(a.followers)}</div></div>}
+          {isPublic && a.views != null && a.followers ? <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Views per follower</div><div className="v">{(a.views / a.followers).toFixed(2)}</div></div> : null}
           {a.skipRate != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Skip rate</div><div className="v">{a.skipRate.toFixed(0)}%</div></div>}
           {eng != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Engagement rate</div><div className="v">{(eng * 100).toFixed(1)}%</div></div>}
           {views > 0 && a.saves != null && <div className="metric" style={{ background: 'var(--surface)' }}><div className="k">Save rate</div><div className="v">{((a.saves / views) * 100).toFixed(2)}%</div></div>}

@@ -22,8 +22,13 @@ All of this is measured from the actual video in the browser:
 
 ### Instagram
 
-- **Connect Instagram** (official Instagram API, Business/Creator accounts): pick any of your Reels, or paste a link to one. The video is fetched through the `instagram` Supabase Edge Function and analyzed in the browser, and real stats (views, reach, saves, shares, average watch time, skip rate) are attached to the report. Setup: [docs/instagram-setup.md](docs/instagram-setup.md).
-- Other people's Reels and TikTok/YouTube links can't be downloaded by websites, so ReelScope explains how to save the video and upload it.
+Connect once with Facebook Login (official Instagram API). Then:
+
+- **Any Business or Creator account's Reel, by link:** video analysis, plus public views, likes and comments compared with that account's usual Reel.
+- **Your own Reels:** pick from a grid or paste a link, and get private insights too (reach, saves, shares, watch time, skip rate).
+- **What Instagram withholds:** personal accounts, and the video file for Reels with licensed music or downloads turned off. ReelScope shows what it can and asks for an upload; the stats carry over to the report.
+
+Setup: [docs/instagram-setup.md](docs/instagram-setup.md).
 
 ## Cloud sync (Supabase)
 

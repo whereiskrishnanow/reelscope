@@ -1,22 +1,28 @@
 # Connecting Instagram
 
-ReelScope uses Meta's official **Instagram API with Instagram Login**. Once it's set up, people can connect a **Business or Creator** account, pick a Reel, and get the full analysis plus real stats (views, reach, likes, comments, shares, saves, average watch time, skip rate).
+ReelScope uses Meta's official **Instagram API with Facebook Login**. After one sign-in you can:
+
+- **Analyze any Reel from a Business or Creator account by its link.** ReelScope analyzes the video, attaches public views, likes and comments, and compares them with that account's usual Reel (median of its recent Reels). This uses Meta's *Business Discovery* API.
+- **Analyze your own Reels** with private insights too: reach, saves, shares, average watch time and skip rate.
 
 How it fits together:
 
 ```
-Browser ──(Supabase user JWT)──▶ Edge Function `instagram` ──(token, server-only)──▶ graph.instagram.com
+Browser ──(Supabase user JWT)──▶ Edge Function `instagram` ──(token, server-only)──▶ graph.facebook.com
    ▲                                     │
-   └──────── video bytes, stats ─────────┘   tokens live in public.instagram_connections (RLS: no client access)
+   └──── video bytes, stats, lookups ────┘   tokens live in public.instagram_connections (RLS: no client access)
 ```
 
-The app secret and access tokens never reach the browser. The video is streamed through the function so the browser can analyze its frames.
+### What Instagram won't share (no app can get these officially)
 
-Limits from Instagram, not from ReelScope:
-- Only Reels from the **connected** account. Other people's Reels aren't available through the API.
-- Personal accounts can't connect. Switching to Creator is free: in the Instagram app, *Settings → Account type and tools → Switch to professional account*.
-- Insights can lag up to 48 hours.
-- Some Reels with licensed music come back without a video file. ReelScope then asks for an upload.
+| Case | What ReelScope does |
+|---|---|
+| Reel from a **personal** (non-professional) or age-restricted account | Explains it and asks for an upload |
+| Reel using **licensed music** (including Instagram's audio library) or with **downloads turned off** | Shows public views, likes, comments and benchmarks, and asks you to upload the saved video. Those stats stay on the report |
+| Saves, shares and watch time for **other people's** Reels | Private to the owner. Shown only for your own Reels |
+| Share links without a username (`instagram.com/reel/CODE`) | Asks "Whose Reel is this?" once |
+
+Business Discovery scans the account's recent posts to find the Reel. Very old Reels from accounts that post a lot may not be found.
 
 ---
 
@@ -25,50 +31,51 @@ Limits from Instagram, not from ReelScope:
 1. Create a project at [supabase.com](https://supabase.com).
 2. **Authentication → Sign In / Providers →** turn on **Anonymous sign-ins**.
 3. **SQL Editor →** run both files in `supabase/migrations/`, in order:
-   - `20261130000000_reports.sql`: report sync
-   - `20261130010000_instagram.sql`: server-only token table
-4. Note the **Project URL** and **anon / publishable key** (*Project Settings → API*). Both are safe to put in the browser build.
+   - `20261130000000_reports.sql`
+   - `20261130010000_instagram.sql`
+4. Note the **Project URL** and **anon / publishable key** (*Project Settings → API*).
 
-## 2. Meta app (about 10 minutes)
+## 2. Instagram account
 
-1. Go to [developers.facebook.com/apps](https://developers.facebook.com/apps), then **Create app**. Choose the use case **Manage messaging & content on Instagram**.
-2. In the app, open **Instagram → API setup with Instagram login**.
-   - Copy the **Instagram app ID** and **Instagram app secret**. These are *not* the Facebook App ID/secret shown under App settings.
-   - Under **Set up Instagram business login → Business login settings**, add these **OAuth redirect URIs** exactly, trailing slash included:
-     - `https://whereiskrishnanow.github.io/reelscope/`
-     - `http://localhost:5179/` (for local development)
-   - Make sure the permissions include `instagram_business_basic` and `instagram_business_manage_insights`.
-3. While the app is in **Development mode**, only listed testers can connect. Go to **App roles → Roles → Add people → Instagram Tester** and enter your Instagram username. Then accept the invite in Instagram: *Settings → Website permissions → Apps and websites → Tester invites*.
-4. To let anyone connect later, submit the two permissions for **App Review** (Advanced Access). That needs business verification and a privacy policy URL.
+- Your account must be **Business or Creator**. Switching is free: in the Instagram app, *Settings → Account type and tools → Switch to professional account*.
+- Link it to a **Facebook Page**: in the Instagram app, *Accounts Center*, or from the Page's settings. Create a Page if you don't have one.
 
-## 3. Deploy the Edge Function
+## 3. Meta app (about 10 minutes)
 
-With the [Supabase CLI](https://supabase.com/docs/guides/cli):
+1. Go to [developers.facebook.com/apps](https://developers.facebook.com/apps), then **Create app**. Choose the **Business** type, or the Instagram use case **"API setup with Facebook login"**.
+2. Add **Facebook Login for Business**. Under its **Settings → Valid OAuth Redirect URIs** add, exactly:
+   - `https://whereiskrishnanow.github.io/reelscope/`
+   - `http://localhost:5179/` (local development)
+3. Permissions the app requests: `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`. If your Page is managed through Business Manager, also add `ads_read`.
+   - If Facebook Login for Business asks you to create a **Configuration**, include those permissions and copy its **Configuration ID**. It goes in `META_LOGIN_CONFIG_ID` below.
+4. **App settings → Basic:** copy the **App ID** and **App Secret**.
+5. In **Development mode**, everything works for people with a role on the app (you, as admin). To let other people connect *their* accounts, request **Advanced Access** for those permissions through **App Review**, which needs business verification and a privacy policy URL.
 
-```bash
-supabase login
-supabase link --project-ref YOUR_PROJECT_REF
-supabase functions deploy instagram --no-verify-jwt
-```
-
-`--no-verify-jwt` is intentional: the function verifies the user's JWT itself, which works with both legacy and new signing keys, and lets the CORS preflight through.
-
-Then add the secrets. Do this yourself in **Edge Functions → Secrets** or with the CLI. Don't paste the app secret into chats or commit it.
+## 4. Deploy the Edge Function and secrets
 
 ```bash
-supabase secrets set IG_APP_ID=... IG_APP_SECRET=... \
-  IG_REDIRECT_URIS=https://whereiskrishnanow.github.io/reelscope/,http://localhost:5179/ \
-  ALLOWED_ORIGINS=https://whereiskrishnanow.github.io,http://localhost:5179
+npx supabase login
+npx supabase link --project-ref YOUR_PROJECT_REF
+npx supabase functions deploy instagram --no-verify-jwt
 ```
 
-## 4. Build the site with your project
+`--no-verify-jwt` is intentional. The function verifies the user's JWT itself, which works with both legacy and new signing keys and lets the CORS preflight through.
+
+Set the secrets yourself in **Edge Functions → Secrets** or with the CLI. Never paste the App Secret into chats or commit it.
+
+```bash
+npx supabase secrets set META_APP_ID=... META_APP_SECRET=...
+# optional: META_LOGIN_CONFIG_ID=...  IG_REDIRECT_URIS=...  ALLOWED_ORIGINS=...
+```
+
+The redirect and origin defaults already cover `https://whereiskrishnanow.github.io/reelscope/` and `http://localhost:5179/`.
+
+## 5. Build the site with your project
 
 ```bash
 cp .env.example .env.local   # fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
 npm run deploy
 ```
-
-After that, **Pick from your Instagram** appears on the home screen, and Settings shows the connection.
 
 ## Testing without real accounts
 
@@ -77,8 +84,13 @@ npm run mock:supabase   # fake Supabase + Instagram function on :54329
 npm run dev:mock        # app on :5181 pointed at the mock
 ```
 
-The mock accepts the OAuth code `GOODCODE`. Unit tests for the Instagram helpers:
+In the mock:
+- The OAuth code `GOODCODE` connects as `@demo_creator`.
+- `@foodie_hyd` is a creator account. Reel `DgOTHER001` has video; `DgOTHER002` uses licensed music.
+- Any other username behaves like a personal account.
+
+Unit tests:
 
 ```bash
-npx deno test supabase/functions/instagram/ig_test.ts
+npx deno test --no-lock supabase/functions/instagram/ig_test.ts
 ```
